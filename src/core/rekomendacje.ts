@@ -1,0 +1,122 @@
+// „Gdzie jechać”: ranking obiektów do najbliższej wizyty z krótkim powodem, grupowany po trasach.
+// Tylko podpowiedź – na podstawie danych już w aplikacji (ERPS, checklista, sprawy, magazyn). Niczego nie zapisuje.
+import type { Config } from './types';
+import { POZYCJE, type ObiektKontroli, type WynikKontroli } from './kontrole';
+import type { StatMiesiaca } from './statystyki';
+import { czyOtwarta, type Sprawa } from './sprawy';
+import { czyOtwartaLog, RODZAJ_LOG, type Magazyn } from './magazyn';
+
+export type Priorytet = 1 | 2 | 3 | 4;
+export const OPIS_PRIORYTETU: Record<Priorytet, string> = {
+  1: 'Nieodwiedzony w cyklu',
+  2: 'Mało wizyt / dawno',
+  3: 'Brak godzin do normy',
+  4: 'Checklista / sprawy na miejscu',
+};
+
+export interface Rekomendacja {
+  idRof: number;
+  nazwa: string;
+  trasa: string;
+  cykl: ObiektKontroli['cykl'];
+  priorytet: Priorytet;
+  wynik: number; // im wyżej, tym pilniej (do sortowania)
+  powod: string; // 1 linijka
+  powody: string[]; // wszystkie powody (do rozwinięcia)
+  wizytyMies: number;
+  ostatniaWizyta?: string;
+  dniOd?: number; // undefined = brak wizyty w tym i poprzednim miesiącu
+  brakGodzin?: number; // h do normy minimalnej
+  brakiChecklisty: string[];
+  naMiejscu: string[]; // sprawy i logistyka do załatwienia na obiekcie
+  wymagaWizyty: boolean;
+}
+
+export interface WejscieRekomendacji {
+  wynik: WynikKontroli;
+  stat: StatMiesiaca; // statystyka tego miesiąca (wizyty, minuty na obiekcie wg ERPS)
+  cfg: Config;
+  sprawy: Sprawa[];
+  magazyn: Magazyn;
+  dzis: string; // RRRR-MM-DD
+}
+
+const dniMiedzy = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+
+export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis }: WejscieRekomendacji): Rekomendacja[] {
+  const okres = wynik.okres;
+  return wynik.obiekty.map((o) => {
+    const so = stat.obiekty.find((x) => x.kat === 'moj' && x.idRof === o.idRof);
+    const wizytyMies = so?.wizyty ?? 0;
+    const odwiedzonyWMies = wizytyMies > 0 || (o.ostatniaWizyta ?? '').startsWith(okres);
+    // ostatniaWizyta obejmuje ten i poprzedni miesiąc; brak = brak wizyty w obu
+    const wymagaWizyty = o.cykl === 'dwumiesieczny' ? !o.ostatniaWizyta : !odwiedzonyWMies;
+    const dniOd = o.ostatniaWizyta ? Math.max(0, dniMiedzy(o.ostatniaWizyta, dzis)) : undefined;
+
+    const cfgOb = cfg.obiekty.find((x) => x.idRof === o.idRof);
+    const godz = (so?.minuty ?? 0) / 60;
+    const brakGodzin = cfgOb?.minGodzin && godz < cfgOb.minGodzin ? cfgOb.minGodzin - godz : undefined;
+
+    const KROTKO: Record<string, string> = { alkomat: 'alkomat', spotkanie: 'spotkanie', pilot: 'pilot', szkolenie: 'szkolenie' };
+    const brakiChecklisty = o.pozycje.filter((p) => p.stan === 'brak').map((p) => KROTKO[p.pozycja] ?? POZYCJE.find((x) => x.id === p.pozycja)!.nazwa.toLowerCase());
+    const naMiejscu = [
+      ...sprawy.filter((s) => s.idRof === o.idRof && czyOtwarta(s)).map((s) => s.opis),
+      ...magazyn.logistyka.filter((l) => l.idRof === o.idRof && czyOtwartaLog(l) && l.rodzaj !== 'zamowic').map((l) => `${RODZAJ_LOG[l.rodzaj].nazwa.toLowerCase()}: ${l.przedmioty.join(', ') || l.tytul}`),
+      ...magazyn.mundury.filter((z) => z.idRof === o.idRof && (z.status === 'na_obiekcie' || z.status === 'do_odbioru')).map((z) => `mundur ${z.pracownik}: ${z.status === 'na_obiekcie' ? 'odebrać kartę mundurową' : 'dowieźć z biura'}`),
+    ];
+
+    const powody: string[] = [];
+    if (wymagaWizyty) powody.push(o.cykl === 'dwumiesieczny' ? 'brak wizyty w tym i poprzednim miesiącu (cykl 2-mies.)' : 'nieodwiedzony w tym miesiącu');
+    if (brakGodzin !== undefined) powody.push(`brakuje ${fmtH(brakGodzin)} h do normy ${cfgOb!.minGodzin} h (jest ${fmtH(godz)} h wg ERPS)`);
+    if (naMiejscu.length) powody.push(`na miejscu: ${naMiejscu.slice(0, 2).join('; ')}${naMiejscu.length > 2 ? ` (+${naMiejscu.length - 2})` : ''}`);
+    if (brakiChecklisty.length) powody.push(`checklista: ${brakiChecklisty.length === o.pozycje.length ? 'wszystko' : brakiChecklisty.join(', ')}`);
+    if (!powody.length) powody.push(`${wizytyMies} ${wizytyMies === 1 ? 'wizyta' : 'wizyt'} w miesiącu${dniOd !== undefined ? `, ostatnio ${dniOd} dni temu` : ''}`);
+
+    const priorytet: Priorytet = wymagaWizyty ? 1 : brakGodzin !== undefined ? 3 : brakiChecklisty.length || naMiejscu.length ? 4 : 2;
+    // w obrębie priorytetu: mniej wizyt i dłużej od ostatniej → wyżej; dodatkowe powody podbijają
+    const wynikPkt =
+      (wymagaWizyty ? 10000 : 0) +
+      (brakGodzin !== undefined ? 3000 + brakGodzin * 50 : 0) +
+      (brakiChecklisty.length + naMiejscu.length) * 400 +
+      Math.max(0, 10 - wizytyMies) * 100 +
+      Math.min(dniOd ?? 70, 70) * 10;
+
+    return {
+      idRof: o.idRof, nazwa: o.nazwa, trasa: o.trasa || 'Osobno', cykl: o.cykl, priorytet, wynik: wynikPkt,
+      powod: (wymagaWizyty && powody.length > 1 ? powody.slice(1) : powody).slice(0, 2).join(' · '), powody, wizytyMies, ostatniaWizyta: o.ostatniaWizyta, dniOd, brakGodzin, brakiChecklisty, naMiejscu, wymagaWizyty,
+    };
+  }).sort((a, b) => b.wynik - a.wynik || a.nazwa.localeCompare(b.nazwa, 'pl'));
+}
+
+/** Czy obiekt ma realny powód wizyty (poza samym porządkiem „mało wizyt”). */
+export const maPowod = (r: Rekomendacja) => r.wymagaWizyty || r.brakGodzin !== undefined || r.brakiChecklisty.length > 0 || r.naMiejscu.length > 0;
+
+export interface GrupaTrasy {
+  trasa: string;
+  obiekty: Rekomendacja[];
+  wynik: number;
+  zPowodem: number;
+}
+
+/** Grupy tras (bez „Osobno” – te obiekty jeździ się pojedynczo), od najpilniejszej. */
+export function wgTras(lista: Rekomendacja[]): GrupaTrasy[] {
+  const m = new Map<string, Rekomendacja[]>();
+  for (const r of lista) {
+    const k = r.trasa === 'Osobno' ? `Osobno: ${r.nazwa}` : r.trasa;
+    if (!m.has(k)) m.set(k, []);
+    m.get(k)!.push(r);
+  }
+  return [...m.entries()]
+    .map(([trasa, obiekty]) => ({ trasa, obiekty, wynik: obiekty.filter(maPowod).reduce((s, r) => s + r.wynik, 0) || Math.max(...obiekty.map((r) => r.wynik)) / 10, zPowodem: obiekty.filter(maPowod).length }))
+    .sort((a, b) => b.wynik - a.wynik);
+}
+
+/** „Po drodze”: pozostałe obiekty z tej samej trasy, które mają powód wizyty (maks. `ile`). */
+export function poDrodze(lista: Rekomendacja[], r: Rekomendacja, ile = 2): Rekomendacja[] {
+  if (r.trasa === 'Osobno') return [];
+  return lista.filter((x) => x.trasa === r.trasa && x.idRof !== r.idRof && maPowod(x)).slice(0, ile);
+}
+
+function fmtH(h: number): string {
+  return (Math.round(h * 10) / 10).toLocaleString('pl-PL');
+}

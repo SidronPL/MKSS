@@ -13,6 +13,7 @@ import * as db from './db';
 import * as XLSX from 'xlsx';
 import { czyErps, czytajErps, kluczWiersza } from '../core/erps';
 import { przelicz as przeliczKontrole, pusteDane, czyTypNormy, type DaneKontroli, type NotatkaObiektu, type WpisReczny, type WynikKontroli, type ZnacznikMies } from '../core/kontrole';
+import { celeMiesiaca, mapaCelow, obecnosc, type CeleMiesiaca, type Nieobecnosc, type Obecnosc } from '../core/nieobecnosci';
 
 export interface ImportRof {
   okres: string;
@@ -282,16 +283,32 @@ export interface MiesiacKontroli {
   dane: DaneKontroli;
   wynik: WynikKontroli;
   config: Config;
+  poprzedni?: DaneKontroli;
+  nieobecnosci: Nieobecnosc[];
+  obecnosc: Obecnosc;
+  cele: CeleMiesiaca;
+}
+
+export async function wczytajNieobecnosci(): Promise<Nieobecnosc[]> {
+  return (await db.wczytaj<Nieobecnosc[]>('nieobecnosci')) ?? [];
+}
+
+export async function zapiszNieobecnosci(l: Nieobecnosc[]): Promise<void> {
+  await db.zapisz('nieobecnosci', [...l].sort((a, b) => a.od.localeCompare(b.od)));
 }
 
 export async function przeliczKontroleMiesiaca(okres: string): Promise<MiesiacKontroli> {
   const config = await wczytajConfig();
   const dane = await wczytajKontrole(okres);
-  const poprzedni = await db.wczytaj<DaneKontroli>(`kontrole:${okresPoprzedni(okres)}`);
+  const pop = await db.wczytaj<DaneKontroli>(`kontrole:${okresPoprzedni(okres)}`);
   const nastepny = await db.wczytaj<DaneKontroli>(`kontrole:${okresNastepny(okres)}`);
+  const poprzedni = pop ? { ...pusteDane(okresPoprzedni(okres)), ...pop } : undefined;
+  const nieobecnosci = await wczytajNieobecnosci();
+  const ob = obecnosc(nieobecnosci, okres);
+  const cele = celeMiesiaca(config, ob.wsp, config.zaokraglenieNorm ?? 'mat', dane.odpuszczone ?? []);
   return {
-    okres, dane, config,
-    wynik: przeliczKontrole(dane, config, poprzedni ? { ...pusteDane(okresPoprzedni(okres)), ...poprzedni } : undefined, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined),
+    okres, dane, config, poprzedni, nieobecnosci, obecnosc: ob, cele,
+    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, ob.wolne ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}),
   };
 }
 

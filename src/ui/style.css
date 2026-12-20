@@ -169,3 +169,18 @@ tr.wybrany td { background: var(--tlo); font-weight: 600; }
 .sprawa ul { margin: 4px 0; padding-left: 18px; }
 .etykieta.zolty { color: var(--zolty); }
 .czerwony { color: var(--czerwony); }
+
+/* ===== Gdzie jechać / Nieobecności ===== */
+.kal { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 8px 0; }
+.kal-nag { text-align: center; font-size: 11px; color: var(--szary); }
+.kal-d { border-radius: 8px; background: var(--tlo); min-height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 14px; font-variant-numeric: tabular-nums; }
+.kal-d small { font-size: 10px; line-height: 1; min-height: 10px; font-weight: 700; }
+.kal-d.weekend { opacity: .45; }
+.kal-d.swieto { opacity: .6; color: var(--czerwony); }
+.kal-d.wolne-urlop { background: #2563eb; color: #fff; }
+.kal-d.wolne-l4 { background: #b91c1c; color: #fff; }
+.kal-d.wolne-inne { background: #7c3aed; color: #fff; }
+.kal-d.dzis { outline: 2px solid var(--akcent2); outline-offset: -2px; }
+.karta.dzien.wolny { opacity: .75; border-style: dashed; }
+label.wybor { display: flex; gap: 10px; align-items: center; color: var(--tekst); font-size: 16px; min-height: 44px; }
+label.wybor input { width: 22px; height: 22px; margin: 0; padding: 0; flex: 0 0 auto; }

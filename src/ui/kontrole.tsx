@@ -14,10 +14,12 @@ import {
 import type { Config, KategoriaObiektu } from '../core/types';
 import { DK } from '../core/etykiety';
 import { RODZAJE, RODZAJ, STATUS, czyOtwarta, czyPoTerminie, dodajNotatke, sortujSprawy, sprawyObiektu, tekstSpraw, zmienStatus, type RodzajSprawy, type Sprawa } from '../core/sprawy';
+import { GdzieJechac, Nieobecnosci } from './gdzie';
+import { TYP_NIEOBECNOSCI, nieobecnoscDnia } from '../core/nieobecnosci';
 import { RODZAJ_LOG, STATUS_LOG, STATUS_MUNDUR, czyOtwartaLog, czyOtwartyMundur, pozycjeObiektu, pustyMagazyn, type Magazyn as MagazynDane } from '../core/magazyn';
 import { NAZWA_KALENDARZA, NAZWA_SKROTU, daneSkrotu, nazwaPlikuIcs, plikIcs, urlSkrotu, wydarzeniaPlanu } from '../core/kalendarz';
 
-type Widok = 'normy' | 'obiekty' | 'sprawy' | 'wyjasnij' | 'plan' | 'czas' | 'statystyki' | 'historia';
+type Widok = 'gdzie' | 'nieobecnosci' | 'normy' | 'obiekty' | 'sprawy' | 'wyjasnij' | 'plan' | 'czas' | 'statystyki' | 'historia';
 
 function dzisiaj(): string {
   const d = new Date();
@@ -52,7 +54,7 @@ export function Kontrole(ctx: Ctx) {
   const [okres, setOkres] = useState(stan.biezacyOkres());
   const [okresy, setOkresy] = useState<string[]>([]);
   const [m, setM] = useState<MiesiacKontroli | undefined>();
-  const [widok, setWidok] = useState<Widok>('normy');
+  const [widok, setWidok] = useState<Widok>('gdzie');
   const [wersja, setWersja] = useState(0);
   const [sprawy, setSprawy] = useState<Sprawa[]>([]);
   const [mag, setMag] = useState<MagazynDane>(pustyMagazyn());
@@ -97,10 +99,11 @@ export function Kontrole(ctx: Ctx) {
           </p>
         )}
         <div class="kafle">
-          <div class={w.podsumowanie.normyWykonane < w.podsumowanie.normyCel ? 'zolty' : ''}><b>{w.podsumowanie.normyWykonane}/{w.podsumowanie.normyCel}</b><span>normy</span></div>
+          <div class={`klik ${w.podsumowanie.normyWykonane < w.podsumowanie.normyCel ? 'zolty' : ''}`} onClick={() => setWidok('normy')}><b>{w.podsumowanie.normyWykonane}/{w.podsumowanie.normyCel}</b><span>normy{m.cele.korekta ? ` (baza ${m.cele.bazaSuma})` : ''}</span></div>
           <div class={w.podsumowanie.pozycjeBrak ? 'zolty' : ''}><b>{w.podsumowanie.pozycjeBrak}</b><span>braki obiektów</span></div>
           <div class={doWyjasnienia ? 'czerwony' : ''}><b>{doWyjasnienia}</b><span>do wyjaśnienia</span></div>
           {dniDoKonca !== undefined && <div><b>{dniDoKonca}</b><span>dni do końca</span></div>}
+          {m.obecnosc.wolne > 0 && <div class="klik" onClick={() => setWidok('nieobecnosci')}><b>{m.obecnosc.wolne}</b><span>moje dni wolne</span></div>}
           {poTerminie > 0 && <div class="czerwony klik" onClick={() => setWidok('sprawy')}><b>{poTerminie}</b><span>sprawy po terminie</span></div>}
         </div>
         <p class="drobny">
@@ -108,11 +111,13 @@ export function Kontrole(ctx: Ctx) {
         </p>
       </div>
       <div class="filtry">
-        {([['normy', 'Normy'], ['obiekty', 'Obiekty'], ['sprawy', `Sprawy${otwarteSprawy ? ` (${otwarteSprawy})` : ''}`], ['wyjasnij', `Do wyjaśnienia${doWyjasnienia ? ` (${doWyjasnienia})` : ''}`], ['plan', 'Plan tygodnia'], ['czas', 'Czas'], ['statystyki', 'Statystyki'], ['historia', 'Historia']] as [Widok, string][]).map(([id, e]) => (
+        {([['gdzie', '🧭 Gdzie jechać'], ['normy', 'Normy'], ['obiekty', 'Obiekty'], ['sprawy', `Sprawy${otwarteSprawy ? ` (${otwarteSprawy})` : ''}`], ['wyjasnij', `Do wyjaśnienia${doWyjasnienia ? ` (${doWyjasnienia})` : ''}`], ['plan', 'Plan tygodnia'], ['nieobecnosci', `🏖 Nieobecności${m.obecnosc.wolne ? ` (${m.obecnosc.wolne})` : ''}`], ['czas', 'Czas'], ['statystyki', 'Statystyki'], ['historia', 'Historia']] as [Widok, string][]).map(([id, e]) => (
           <button class={`chip ${widok === id ? 'aktywny' : ''}`} onClick={() => setWidok(id)}>{e}</button>
         ))}
       </div>
-      {widok === 'normy' && <Normy ctx={ctx} m={m} odswiez={odswiez} />}
+      {widok === 'gdzie' && <GdzieJechac m={m} sprawy={sprawy} mag={mag} otworzNieobecnosci={() => setWidok('nieobecnosci')} />}
+      {widok === 'nieobecnosci' && <Nieobecnosci ctx={ctx} m={m} odswiez={odswiez} />}
+      {widok === 'normy' && <Normy ctx={ctx} m={m} odswiez={odswiez} otworzNieobecnosci={() => setWidok('nieobecnosci')} />}
       {widok === 'obiekty' && <Obiekty ctx={ctx} m={m} odswiez={odswiez} sp={sp} />}
       {widok === 'sprawy' && <Sprawy ctx={ctx} cfg={m.config} sp={sp} />}
       {widok === 'wyjasnij' && <Wyjasnij ctx={ctx} m={m} odswiez={odswiez} />}
@@ -130,7 +135,7 @@ export function Kontrole(ctx: Ctx) {
 
 // ======================= NORMY =======================
 
-function Normy({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: () => void }) {
+function Normy({ ctx, m, odswiez, otworzNieobecnosci }: { ctx: Ctx; m: MiesiacKontroli; odswiez: () => void; otworzNieobecnosci: () => void }) {
   const [otwarta, setOtwarta] = useState<NormaId | ''>('');
   const [formularz, setFormularz] = useState<NormaId | ''>('');
   const usun = async (id: string) => {
@@ -140,15 +145,22 @@ function Normy({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: () 
   };
   return (
     <>
+      {m.cele.korekta && (
+        <div class="karta ostrzezenie">
+          <b>Cele po odliczeniu nieobecności: {m.wynik.podsumowanie.normyCel} z {m.cele.bazaSuma}</b>
+          <p class="drobny">Współczynnik obecności {Math.round(m.obecnosc.wsp * 1000) / 10}% ({m.obecnosc.obecne}/{m.obecnosc.robocze} dni roboczych).{m.cele.pula.doWyboru ? ` Wskaż jeszcze ${m.cele.pula.doWyboru} z norm „1” do odpuszczenia.` : ''}</p>
+          <button class="przycisk maly" onClick={otworzNieobecnosci}>Szczegóły i wybór</button>
+        </div>
+      )}
       {m.wynik.normy.map((n: StanNormy, i) => (<>
-        {n.cel === 0 && (i === 0 || m.wynik.normy[i - 1].cel > 0) && <h3 class="sekcja">Pozostałe wpisy rejestru (poza normą)</h3>}
+        {n.celBazowy === 0 && (i === 0 || m.wynik.normy[i - 1].celBazowy > 0) && <h3 class="sekcja">Pozostałe wpisy rejestru (poza normą)</h3>}
         <div class="karta klik" onClick={() => setOtwarta(otwarta === n.norma.id ? '' : n.norma.id)}>
           <div class="norma">
             <div>
               <h3>{n.norma.nazwa}</h3>
               <p class="drobny">{n.norma.opis}{n.pozycje.some((p) => p.status === 'do_decyzji') ? ` · do decyzji: ${n.pozycje.filter((p) => p.status === 'do_decyzji').length}` : ''}</p>
             </div>
-            {n.cel > 0 ? <b class={n.brakuje ? 'zolty' : 'ok'}>{n.wykonano}/{n.cel}</b> : <b>{n.pozycje.length}</b>}
+            {n.cel > 0 || n.celBazowy > 0 ? <b class={n.brakuje ? 'zolty' : 'ok'}>{n.wykonano}/{n.cel}{n.cel !== n.celBazowy ? <small class="drobny"> (baza {n.celBazowy})</small> : ''}</b> : <b>{n.pozycje.length}</b>}
           </div>
           {n.cel > 0 && <div class={`pasek ${n.brakuje ? 'brak' : ''}`}><i style={{ width: `${Math.min(100, (100 * n.wykonano) / n.cel)}%` }} /></div>}
           {otwarta === n.norma.id && (
@@ -475,19 +487,26 @@ function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: 
 function Plan({ ctx, m, sp }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx }) {
   const [start, setStart] = useState(poczatekTygodnia(dzisiaj()));
   const [instrukcja, setInstrukcja] = useState(false);
-  const p = planTygodnia(m.wynik, start);
+  const wolne = new Map<string, string>();
+  for (let i = 0; i < 7; i++) {
+    const d = new Date(`${start}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + i);
+    const ds = d.toISOString().slice(0, 10);
+    const n = nieobecnoscDnia(m.nieobecnosci, ds);
+    if (n) wolne.set(ds, TYP_NIEOBECNOSCI[n.typ].nazwa);
+  }
+  const p = planTygodnia(m.wynik, start, wolne);
   const tekst = tekstPlanu(p);
   const wyd = wydarzeniaPlanu(p, sp.lista, sp.nazwa, dzisiaj());
   return (
     <>
       <div class="karta">
         <label>Tydzień od (poniedziałek)<input type="date" value={start} onInput={(e) => setStart((e.target as HTMLInputElement).value)} /></label>
-        <p class="drobny">Propozycja z braków w wybranym miesiącu. Nie uwzględnia grafików, urlopów ani kalendarza – do korekty przed wpisaniem do kalendarza.</p>
+        <p class="drobny">Propozycja z braków w wybranym miesiącu. Twoje urlopy / L4 (zakładka Nieobecności) są wyłączone z planu. Nie uwzględnia grafików ani kalendarza – do korekty przed wpisaniem do kalendarza.</p>
         {p.uwagi.map((u) => <p class="zolty">{u}</p>)}
       </div>
-      {p.dni.filter((d) => d.trasy.length || d.normy.length).map((d) => (
-        <div class="karta dzien">
-          <h3>{d.dzien} {dm(d.data)}</h3>
+      {p.dni.filter((d) => d.trasy.length || d.normy.length || d.wolne).map((d) => (
+        <div class={`karta dzien ${d.wolne ? 'wolny' : ''}`}>
+          <h3>{d.dzien} {dm(d.data)}{d.wolne ? ` – 🏖 ${d.wolne}` : ''}</h3>
           <ul>
             {d.trasy.map((t) => <li>{etykietaTrasy(t) && <b>{etykietaTrasy(t)}</b>}{t.obiekty.map((o) => `${o.nazwa} (${o.brakuje.join(', ')})`).join('; ')}
               {t.obiekty.flatMap((o) => (o.idRof !== undefined ? sprawyObiektu(sp.lista, o.idRof) : []).map((x) => <div class="drobny">📌 {o.nazwa}: {RODZAJ[x.rodzaj].nazwa.toLowerCase()} – {x.opis}</div>))}

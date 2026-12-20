@@ -104,6 +104,7 @@ export interface DaneKontroli {
   znaczniki: Record<string, ZnacznikMies>; // `${idRof}:${pozycja}`
   decyzje: Record<string, DecyzjaKontroli>;
   notatki: Record<string, NotatkaObiektu>; // idRof → notatki arkusza miesięcznego
+  odpuszczone?: NormaId[]; // normy o bazie 1 odpuszczone w tym miesiącu z powodu moich nieobecności
 }
 
 export interface NotatkaObiektu {
@@ -227,6 +228,7 @@ export interface ObiektKontroli {
 export interface StanNormy {
   norma: DefinicjaNormy;
   cel: number;
+  celBazowy: number; // przed odliczeniem nieobecności
   wykonano: number;
   brakuje: number;
   pozycje: Zaliczenie[];
@@ -298,7 +300,12 @@ function fmtData(d: string): string {
   return `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 }
 
-export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontroli, nastepny?: DaneKontroli): WynikKontroli {
+export interface OpcjePrzeliczenia {
+  cele?: Partial<Record<NormaId, number>>; // cele po odliczeniu nieobecności
+  celSuma?: number; // suma celów (pula norm o bazie 1 liczona łącznie)
+}
+
+export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontroli, nastepny?: DaneKontroli, opcje: OpcjePrzeliczenia = {}): WynikKontroli {
   const alerty: AlertKontroli[] = [];
   const zaliczenia: Zaliczenie[] = [];
   const przypisania = new Map<string, Przypisanie>();
@@ -415,8 +422,9 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
     const zErps = new Set(poz.filter((z) => z.zrodlo === 'erps' && z.status === 'zaliczone').map(kl));
     for (const z of poz) if (z.zrodlo === 'reczne' && zErps.has(kl(z))) z.rowniezErps = true;
     const klucze = new Set(poz.filter((z) => z.status === 'zaliczone').map(kl));
-    const cel = celNormy(cfg, n.id);
-    return { norma: n, cel, wykonano: klucze.size, brakuje: Math.max(0, cel - klucze.size), pozycje: poz };
+    const celBazowy = celNormy(cfg, n.id);
+    const cel = opcje.cele?.[n.id] ?? celBazowy;
+    return { norma: n, cel, celBazowy, wykonano: klucze.size, brakuje: Math.max(0, cel - klucze.size), pozycje: poz };
   });
 
   // --- checklista obiektów
@@ -443,8 +451,8 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   if (insp.length > 1) alerty.push({ id: `ERPS_WIELU_INSPEKTOROW:${dane.okres}`, kod: 'ERPS_WIELU_INSPEKTOROW', poziom: 'krytyczny', opis: `Raport ERPS zawiera wpisy kilku inspektorów: ${insp.join(', ')}. Sprawdź, czy to właściwy plik.` });
 
   const czas = czasPracy(dane.wiersze);
-  const normyCel = normy.reduce((s, n) => s + n.cel, 0); // pozaNorma ma cel 0, chyba że ustawiono inaczej
-  const normyWykonane = normy.reduce((s, n) => s + Math.min(n.cel, n.wykonano), 0);
+  const normyCel = opcje.celSuma ?? normy.reduce((s, n) => s + n.cel, 0); // pozaNorma ma cel 0, chyba że ustawiono inaczej
+  const normyWykonane = Math.min(normyCel, normy.reduce((s, n) => s + Math.min(n.cel, n.wykonano), 0));
   const pozycjeRazem = obiekty.reduce((s, o) => s + o.pozycje.filter((p) => p.stan !== 'nie_dotyczy').length, 0);
   const pozycjeBrak = obiekty.reduce((s, o) => s + o.brakuje, 0);
   return { okres: dane.okres, normy, obiekty, alerty, czas, nieprzypisane, podsumowanie: { normyWykonane, normyCel, pozycjeBrak, pozycjeRazem } };
@@ -557,6 +565,7 @@ export interface DzienPlanu {
   dzien: string;
   trasy: { trasa: string; obiekty: { idRof?: number; nazwa: string; brakuje: string[] }[] }[];
   normy: string[];
+  wolne?: string; // moja nieobecność (Urlop / L4 / Inne wolne) – dzień wyłączony z planu
   /** Okna godzinowe norm (do kalendarza); brak = norma bez stałego okna (cały dzień). */
   normyOkna?: { tekst: string; od?: string; do?: string }[];
 }
@@ -605,7 +614,7 @@ export function poczatekTygodnia(dzis: string): string {
  * Podpowiedź planu: trasy z największą liczbą braków na kolejne dni robocze, normy rozłożone na wieczory/noce.
  * To propozycja do korekty – nie zna grafików, urlopów ani spotkań z kalendarza.
  */
-export function planTygodnia(w: WynikKontroli, start: string): PlanTygodnia {
+export function planTygodnia(w: WynikKontroli, start: string, wolne: Map<string, string> = new Map()): PlanTygodnia {
   const koniecMies = dodajDni(`${w.okres}-01`, 40).slice(0, 7) + '-01';
   const ostatniDzien = dodajDni(koniecMies, -1);
   const dni: DzienPlanu[] = [];
@@ -616,7 +625,13 @@ export function planTygodnia(w: WynikKontroli, start: string): PlanTygodnia {
   const uwagi: string[] = [];
   const sw = new Map([...swieta(+start.slice(0, 4)), ...swieta(+start.slice(0, 4) + 1)]);
   for (const d of dni) if (sw.has(d.data) && d.dzien !== 'sobota' && d.dzien !== 'niedziela') uwagi.push(`${d.dzien} ${d.data.slice(8, 10)}.${d.data.slice(5, 7)} – ${sw.get(d.data)} (dzień wolny): bez tras obiektowych.`);
-  const robocze = dni.filter((d) => d.dzien !== 'sobota' && d.dzien !== 'niedziela' && !sw.has(d.data) && d.data <= ostatniDzien);
+  for (const d of dni) {
+    const t = wolne.get(d.data);
+    if (!t) continue;
+    d.wolne = t;
+    if (d.dzien !== 'sobota' && d.dzien !== 'niedziela' && !sw.has(d.data)) uwagi.push(`${d.dzien} ${d.data.slice(8, 10)}.${d.data.slice(5, 7)} – ${t}: dzień wyłączony z planu.`);
+  }
+  const robocze = dni.filter((d) => d.dzien !== 'sobota' && d.dzien !== 'niedziela' && !sw.has(d.data) && !d.wolne && d.data <= ostatniDzien);
   const dniDoKonca = Math.max(0, Math.round((Date.parse(ostatniDzien) - Date.parse(start)) / 864e5) + 1);
   if (start > ostatniDzien) uwagi.push('Tydzień zaczyna się po końcu wybranego miesiąca – plan dotyczy braków z tego miesiąca, rozważ przejście na kolejny.');
 
@@ -640,7 +655,7 @@ export function planTygodnia(w: WynikKontroli, start: string): PlanTygodnia {
 
   // normy
   const brak = (id: NormaId) => w.normy.find((n) => n.norma.id === id)?.brakuje ?? 0;
-  const wDni = dni.filter((d) => d.data <= ostatniDzien);
+  const wDni = dni.filter((d) => d.data <= ostatniDzien && !d.wolne);
   const pick = (pref: string[]) => wDni.find((d) => pref.includes(d.dzien) && d.normy.length < 2) ?? wDni.find((d) => d.normy.length < 2);
   const OKNA: Partial<Record<NormaId, [string, string]>> = { popoWlasna: ['17:00', '22:00'], nocWlasna: ['22:00', '06:00'], nocDrugi: ['22:00', '06:00'] };
   const dodaj = (id: NormaId, pref: string[], tekst: (d: DzienPlanu) => string) => {
@@ -676,6 +691,7 @@ export function etykietaTrasy(t: { trasa: string }): string {
 export function tekstPlanu(p: PlanTygodnia): string {
   const l: string[] = [`Plan kontroli ${fmtData(p.od)}–${fmtData(p.do)} (propozycja do korekty)`];
   for (const d of p.dni) {
+    if (d.wolne) { l.push('', `${d.dzien} ${fmtData(d.data)}: ${d.wolne} – wolne`); continue; }
     if (!d.trasy.length && !d.normy.length) continue;
     l.push('', `${d.dzien} ${fmtData(d.data)}:`);
     for (const t of d.trasy) l.push(`- ${etykietaTrasy(t)}${t.obiekty.map((o) => `${o.nazwa} (${o.brakuje.join(', ')})`).join('; ')}`);
@@ -709,7 +725,7 @@ export function tekstZestawienia(w: WynikKontroli): string {
 
 export function tekstLicznika(w: WynikKontroli): string {
   const l = [`Licznik norm ${w.okres}: ${w.podsumowanie.normyWykonane}/${w.podsumowanie.normyCel}`];
-  for (const n of w.normy.filter((x) => x.cel > 0)) l.push(`- ${n.norma.nazwa}: ${n.wykonano}/${n.cel}${n.brakuje ? ` (brakuje ${n.brakuje})` : ' ✓'}`);
+  for (const n of w.normy.filter((x) => x.cel > 0 || x.celBazowy > 0)) l.push(`- ${n.norma.nazwa}: ${n.wykonano}/${n.cel}${n.cel !== n.celBazowy ? ` (norma bazowa ${n.celBazowy})` : ''}${n.brakuje ? ` (brakuje ${n.brakuje})` : ' ✓'}`);
   const doDecyzji = w.normy.reduce((s, n) => s + n.pozycje.filter((p) => p.status === 'do_decyzji').length, 0);
   if (doDecyzji) l.push(`Do decyzji: ${doDecyzji} wpisów ERPS (niezaliczone do czasu wyjaśnienia).`);
   l.push(`Obiekty: brakuje ${w.podsumowanie.pozycjeBrak} z ${w.podsumowanie.pozycjeRazem} pozycji miesięcznych.`);

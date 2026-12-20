@@ -10,6 +10,7 @@ const META = 'meta';
 
 export type KluczDanych =
   | 'config'
+  | 'nieobecnosci' // moje urlopy / L4 / inne wolne (zakresy dat)
   | 'notion'
   | 'decyzje' // decyzje dla alertów
   | `rof:${string}` // wiersze ROF danego okresu

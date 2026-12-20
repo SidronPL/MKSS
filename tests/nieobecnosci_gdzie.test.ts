@@ -1,0 +1,92 @@
+import { describe, expect, it } from 'vitest';
+import { celeMiesiaca, dniRobocze, najblizszyDzienPracy, obecnosc, tempo, type Nieobecnosc } from '../src/core/nieobecnosci';
+import { planTygodnia, przelicz, pusteDane, type ObiektKontroli, type WynikKontroli } from '../src/core/kontrole';
+import { maPowod, poDrodze, rekomendacje, wgTras } from '../src/core/rekomendacje';
+import { DEFAULT_CONFIG, type Config } from '../src/core/types';
+import type { StatMiesiaca } from '../src/core/statystyki';
+
+const urlop = (od: string, doD: string, typ: Nieobecnosc['typ'] = 'urlop'): Nieobecnosc => ({ id: od, od, do: doD, typ, utworzono: '' });
+
+describe('Dni robocze i współczynnik', () => {
+  it('grudzień 2026: 21 dni roboczych (weekendy, Wigilia, 25.12; 26.12 to sobota)', () => {
+    expect(dniRobocze('2026-12')).toHaveLength(21);
+  });
+  it('kwiecień 2026: Poniedziałek Wielkanocny 06.04 wolny', () => {
+    expect(dniRobocze('2026-04')).not.toContain('2026-04-06');
+    expect(dniRobocze('2026-04')).toHaveLength(21);
+  });
+  it('urlop przez weekend liczy tylko dni robocze', () => {
+    const o = obecnosc([urlop('2026-12-11', '2026-12-15'), urlop('2026-12-21', '2026-12-21', 'l4')], '2026-12');
+    expect([o.robocze, o.wolne, o.wgTypu.urlop, o.wgTypu.l4]).toEqual([21, 4, 3, 1]);
+    expect(o.wsp).toBeCloseTo(17 / 21);
+  });
+  it('urlop z poprzedniego miesiąca nie wpływa', () => {
+    expect(obecnosc([urlop('2026-11-20', '2026-11-30')], '2026-12').wsp).toBe(1);
+  });
+});
+
+describe('Cele norm po odliczeniu', () => {
+  const cfg = DEFAULT_CONFIG as Config;
+  it('bez nieobecności = baza 9', () => {
+    const c = celeMiesiaca(cfg, 1, 'mat');
+    expect([c.bazaSuma, c.celSuma, c.korekta, c.pula.baza, c.pula.redukcja]).toEqual([9, 9, false, 5, 0]);
+  });
+  it('wsp 16/21: matematycznie 8, w dół 5', () => {
+    const w = 16 / 21;
+    const m = celeMiesiaca(cfg, w, 'mat');
+    expect(m.celSuma).toBe(8);
+    expect(m.pula).toMatchObject({ cel: 4, redukcja: 1 });
+    expect(m.dokladnieSuma).toBeCloseTo(9 * w);
+    const d = celeMiesiaca(cfg, w, 'dol');
+    expect(d.celSuma).toBe(5); // rotacja 1, prowokacja 1, pula 3
+    expect(d.pula.redukcja).toBe(2);
+  });
+  it('odpuszczone ograniczone do redukcji i liczone w licznik', () => {
+    const c = celeMiesiaca(cfg, 16 / 21, 'mat', ['drugaZmiana', 'obserwacja']);
+    expect(c.pula.odpuszczone).toEqual(['drugaZmiana']);
+    expect(c.pula.doWyboru).toBe(0);
+    const w = przelicz(pusteDane('2026-12'), cfg, undefined, undefined, { cele: Object.fromEntries(c.normy.map((n) => [n.id, n.cel])), celSuma: c.celSuma });
+    expect(w.podsumowanie.normyCel).toBe(8);
+    expect(w.normy.find((n) => n.norma.id === 'drugaZmiana')).toMatchObject({ cel: 0, celBazowy: 1, brakuje: 0 });
+  });
+  it('tempo pomija dni wolne', () => {
+    const t = tempo([urlop('2026-12-28', '2026-12-29')], '2026-12', '2026-12-28', 4, 2);
+    expect(t.dni).toEqual(['2026-12-30', '2026-12-31']);
+    expect(t.kontroliNaDzien).toBe(2);
+    expect(najblizszyDzienPracy([urlop('2026-12-21', '2026-12-23')], '2026-12-19')).toBe('2026-12-28');
+  });
+});
+
+describe('Plan tygodnia z urlopem', () => {
+  it('dni wolne bez tras i norm', () => {
+    const w = przelicz(pusteDane('2026-12'), { ...DEFAULT_CONFIG, obiekty: [{ idRof: 1, status: 'staly', nazwaKrotka: 'A', kontroleMiesieczne: true, trasa: 'T1' } as never] }, undefined);
+    const p = planTygodnia(w, '2026-12-07', new Map([['2026-12-07', 'Urlop'], ['2026-12-08', 'Urlop'], ['2026-12-09', 'Urlop'], ['2026-12-10', 'Urlop'], ['2026-12-11', 'Urlop']]));
+    expect(p.dni.filter((d) => d.wolne).length).toBe(5);
+    expect(p.dni.filter((d) => d.wolne).every((d) => !d.trasy.length && !d.normy.length)).toBe(true);
+  });
+});
+
+describe('Gdzie jechać', () => {
+  const ob = (idRof: number, trasa: string, ostatnia?: string, braki = 0, cykl: ObiektKontroli['cykl'] = 'miesieczny'): ObiektKontroli => ({
+    idRof, nazwa: `OB${idRof}`, trasa, cykl, ostatniaWizyta: ostatnia, brakuje: braki, status: 'W trakcie', notatki: {},
+    pozycje: [{ pozycja: 'alkomat', stan: braki ? 'brak' : 'zrobione', daty: [] }],
+  });
+  const wynik = { okres: '2026-12', normy: [], alerty: [], czas: [], nieprzypisane: [], podsumowanie: { normyWykonane: 0, normyCel: 0, pozycjeBrak: 0, pozycjeRazem: 0 },
+    obiekty: [ob(1, 'T1', '2026-12-02'), ob(2, 'T1'), ob(3, 'T1', '2026-12-15', 1), ob(4, 'Osobno', '2026-11-03', 0, 'dwumiesieczny'), ob(5, 'T2', '2026-12-18')] } as unknown as WynikKontroli;
+  const stat = { obiekty: [{ kat: 'moj', idRof: 1, wizyty: 1, minuty: 60 }, { kat: 'moj', idRof: 3, wizyty: 2, minuty: 120 }, { kat: 'moj', idRof: 5, wizyty: 3, minuty: 300 }] } as unknown as StatMiesiaca;
+  const cfg = { ...DEFAULT_CONFIG, obiekty: [{ idRof: 5, minGodzin: 16 }] } as unknown as Config;
+  const lista = rekomendacje({ wynik, stat, cfg, sprawy: [{ id: 's', idRof: 1, rodzaj: 'inne', opis: 'odebrać klucze', wazne: false, status: 'otwarta', utworzono: '', historia: [] }], magazyn: { logistyka: [], mundury: [] }, dzis: '2026-12-20' });
+  it('kolejność: nieodwiedzony > brak godzin > checklista/sprawy', () => {
+    expect(lista.map((r) => r.idRof).slice(0, 2)).toEqual([2, 5]);
+    expect(lista[0]).toMatchObject({ priorytet: 1, wymagaWizyty: true });
+    expect(lista[1].brakGodzin).toBe(11);
+    expect(lista.find((r) => r.idRof === 4)?.wymagaWizyty).toBe(false); // 2-mies., wizyta w listopadzie
+    expect(lista.find((r) => r.idRof === 1)?.powod).toContain('odebrać klucze');
+  });
+  it('po drodze i grupy tras', () => {
+    const r2 = lista.find((r) => r.idRof === 2)!;
+    expect(poDrodze(lista, r2).map((r) => r.idRof).sort()).toEqual([1, 3]);
+    expect(poDrodze(lista, lista.find((r) => r.idRof === 4)!)).toEqual([]);
+    expect(wgTras(lista.filter(maPowod))[0].trasa).toBe('T1');
+  });
+});
