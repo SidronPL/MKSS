@@ -191,44 +191,29 @@ export function mapaCelow(c: CeleMiesiaca): Partial<Record<NormaId, number>> {
   return Object.fromEntries(c.normy.map((n) => [n.id, n.cel]));
 }
 
-export interface CeleObiektow {
-  razem: number; // obiekty z arkuszem miesięcznym
-  wsp: number;
-  dokladnie: number; // razem × wsp w setnych (informacyjnie)
-  cel: number; // część całkowita z dokladnie – na korzyść
-  redukcja: number; // razem − cel
-  maxOdpuszczen: number; // pełne obiekty do wskazania = część całkowita redukcji
-  odpuszczone: number[]; // idRof
-  doWyboru: number;
-}
-
-const setne = (x: number) => Math.round(x * 100) / 100;
-
 /**
- * Kontrole obiektów: 1/4 za pełne 5 dni urlopu / L4, niepełny tydzień liczony dniami (1/20 obiektów za dzień).
- * Zaokrąglenie na Twoją korzyść: cel = część całkowita (razem × wsp), np. 9 dni: 25 × 0,55 = 13,75 → 13; 10 dni: 12,5 → 12.
- * Odpuszczone obiekty (pełne) wskazujesz sam.
+ * Kontrole obiektów (alkomat, spotkanie, test pilota, szkolenie): obiektów się nie odpuszcza.
+ * Na KAŻDYM obiekcie za każde 5 dni urlopu / L4 można odpuścić 1 kontrolę w miesiącu, z zaokrągleniem na korzyść:
+ * brakujący 1 dzień do pełnych 5 liczy się jak pełne (4 dni → 1, 9–10 dni → 2, 14–15 → 3, 19+ → 4).
  */
-export function celeObiektow(idRofs: number[], wsp: number, odpuszczone: number[] = []): CeleObiektow {
-  const razem = idRofs.length;
-  const dokladnie = setne(razem * wsp);
-  const cel = Math.floor(dokladnie + 1e-9);
-  const redukcja = razem - cel;
-  const maxOdpuszczen = redukcja;
-  const odp = [...new Set(odpuszczone)].filter((id) => idRofs.includes(id)).slice(0, maxOdpuszczen);
-  return { razem, wsp, dokladnie, cel, redukcja, maxOdpuszczen, odpuszczone: odp, doWyboru: maxOdpuszczen - odp.length };
+export interface CeleObiektow {
+  absencja: number;
+  naObiekt: number; // ile kontroli na każdym obiekcie można odpuścić (0–4)
+  doNastepnej: number; // ile dni urlopu / L4 brakuje do kolejnej odpuszczonej kontroli (0 = max)
 }
 
-/** Braki obiektów w setnych: cel − odwiedzone (nie mniej niż 0). */
-export function brakiObiektow(c: CeleObiektow, odwiedzone: number): number {
-  return Math.max(0, setne(c.cel - odwiedzone));
+export const MAX_ODPUSZCZEN_OBIEKT = 4;
+
+export function celeObiektow(absencja: number): CeleObiektow {
+  const naObiekt = Math.min(MAX_ODPUSZCZEN_OBIEKT, Math.floor((absencja + 1) / DNI_NA_CWIARTKE));
+  return { absencja, naObiekt, doNastepnej: naObiekt >= MAX_ODPUSZCZEN_OBIEKT ? 0 : (naObiekt + 1) * DNI_NA_CWIARTKE - 1 - absencja };
 }
 
 export interface Tempo {
   pozostaleRobocze: number; // od dziś (włącznie) do końca miesiąca, bez moich nieobecności
   dni: string[];
   kontroliNaDzien?: number;
-  obiektowNaDzien?: number;
+  obiektowNaDzien?: number; // brakujące kontrole obiektów na dzień
 }
 
 export function tempo(lista: Nieobecnosc[], okres: string, dzis: string, brakKontroli: number, nieodwiedzone: number): Tempo {

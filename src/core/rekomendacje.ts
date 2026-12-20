@@ -61,7 +61,8 @@ export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis, odpuszcz
     const brakGodzin = cfgOb?.minGodzin && godz < cfgOb.minGodzin ? cfgOb.minGodzin - godz : undefined;
 
     const KROTKO: Record<string, string> = { alkomat: 'alkomat', spotkanie: 'spotkanie', pilot: 'pilot', szkolenie: 'szkolenie' };
-    const brakiChecklisty = o.pozycje.filter((p) => p.stan === 'brak').map((p) => KROTKO[p.pozycja] ?? POZYCJE.find((x) => x.id === p.pozycja)!.nazwa.toLowerCase());
+    // po odliczeniu urlopu / L4: obiekt bez braków = pusta lista; inaczej brakujące pozycje (wystarczy o.brakuje z nich)
+    const brakiChecklisty = o.brakuje === 0 ? [] : o.pozycje.filter((p) => p.stan === 'brak').map((p) => KROTKO[p.pozycja] ?? POZYCJE.find((x) => x.id === p.pozycja)!.nazwa.toLowerCase());
     const naMiejscu = [
       ...sprawy.filter((s) => s.idRof === o.idRof && czyOtwarta(s)).map((s) => s.opis),
       ...magazyn.logistyka.filter((l) => l.idRof === o.idRof && czyOtwartaLog(l) && l.rodzaj !== 'zamowic').map((l) => `${RODZAJ_LOG[l.rodzaj].nazwa.toLowerCase()}: ${l.przedmioty.join(', ') || l.tytul}`),
@@ -73,7 +74,7 @@ export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis, odpuszcz
     if (wymagaWizyty) powody.push(o.cykl === 'dwumiesieczny' ? 'brak wizyty w tym i poprzednim miesiącu (cykl 2-mies.)' : 'nieodwiedzony w tym miesiącu');
     if (brakGodzin !== undefined) powody.push(`brakuje ${fmtH(brakGodzin)} h do normy ${cfgOb!.minGodzin} h (jest ${fmtH(godz)} h wg ERPS)`);
     if (naMiejscu.length) powody.push(`na miejscu: ${naMiejscu.slice(0, 2).join('; ')}${naMiejscu.length > 2 ? ` (+${naMiejscu.length - 2})` : ''}`);
-    if (brakiChecklisty.length) powody.push(`checklista: ${brakiChecklisty.length === o.pozycje.length ? 'wszystko' : brakiChecklisty.join(', ')}`);
+    if (brakiChecklisty.length) powody.push(`checklista: ${brakiChecklisty.length === o.pozycje.length ? 'wszystko' : brakiChecklisty.join(', ')}${o.odpuszczone ? ` (wystarczy ${o.brakuje} – urlop / L4)` : ''}`);
     if (!powody.length) powody.push(`${wizytyMies} ${wizytyMies === 1 ? 'wizyta' : 'wizyt'} w miesiącu${dniOd !== undefined ? `, ostatnio ${dniOd} dni temu` : ''}`);
 
     const priorytet: Priorytet = wymagaWizyty ? 1 : brakGodzin !== undefined ? 3 : brakiChecklisty.length || naMiejscu.length ? 4 : 2;

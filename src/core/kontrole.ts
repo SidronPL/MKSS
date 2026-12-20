@@ -220,7 +220,9 @@ export interface ObiektKontroli {
   trasa: string;
   cykl: 'miesieczny' | 'dwumiesieczny';
   pozycje: PozycjaObiektu[];
-  brakuje: number;
+  brakuje: number; // po odliczeniu odpuszczeń z urlopu / L4
+  brakujeBazowo: number; // pozycje „brak” przed odliczeniem
+  odpuszczone: number; // ile braków pokrywa urlop / L4 (min(limit, brakujeBazowo))
   status: 'Do zrobienia' | 'W trakcie' | 'Zrobione';
   ostatniaWizyta?: string;
   notatki: NotatkaObiektu;
@@ -304,6 +306,7 @@ function fmtData(d: string): string {
 export interface OpcjePrzeliczenia {
   cele?: Partial<Record<NormaId, number>>; // cele po odliczeniu nieobecności
   celSuma?: number; // suma celów (pula norm o bazie 1 liczona łącznie)
+  odpuszczeniaNaObiekt?: number; // urlop / L4: ile kontroli obiektu można odpuścić na każdym obiekcie
 }
 
 export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontroli, nastepny?: DaneKontroli, opcje: OpcjePrzeliczenia = {}): WynikKontroli {
@@ -429,7 +432,7 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   });
 
   // --- checklista obiektów
-  const obiekty = checklista(dane, cfg, poprzedni, przyp);
+  const obiekty = checklista(dane, cfg, poprzedni, przyp, opcje.odpuszczeniaNaObiekt ?? 0);
 
   // --- nieprzypisane nazwy obiektów
   const istotneTypy = new Set([...Object.keys(TYP_NORMY), ...POZYCJE.filter((p) => p.erps).map((p) => p.erps!)]);
@@ -459,7 +462,7 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   return { okres: dane.okres, normy, obiekty, alerty, czas, nieprzypisane, podsumowanie: { normyWykonane, normyCel, pozycjeBrak, pozycjeRazem } };
 }
 
-function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | undefined, przyp: (n: string) => Przypisanie): ObiektKontroli[] {
+function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | undefined, przyp: (n: string) => Przypisanie, odpuszczenia = 0): ObiektKontroli[] {
   const zErps = (d: DaneKontroli | undefined) => {
     const m = new Map<string, Set<string>>(); // `${idRof}:${pozycja}` → daty
     const wizyty = new Map<number, string>();
@@ -508,8 +511,10 @@ function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | u
         trasa: o.trasa || 'Osobno',
         cykl,
         pozycje,
-        brakuje: pozycje.filter((p) => p.stan === 'brak').length,
-        status: statusObiektu(pozycje),
+        brakujeBazowo: pozycje.filter((p) => p.stan === 'brak').length,
+        odpuszczone: Math.min(odpuszczenia, pozycje.filter((p) => p.stan === 'brak').length),
+        brakuje: pozycje.filter((p) => p.stan === 'brak').length - Math.min(odpuszczenia, pozycje.filter((p) => p.stan === 'brak').length),
+        status: statusObiektu(pozycje, odpuszczenia),
         ostatniaWizyta: teraz.wizyty.get(o.idRof) ?? wczesniej.wizyty.get(o.idRof),
         notatki: dane.notatki?.[String(o.idRof)] ?? {},
       };
@@ -517,10 +522,10 @@ function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | u
     .sort((a, b) => b.brakuje - a.brakuje || a.nazwa.localeCompare(b.nazwa, 'pl'));
 }
 
-function statusObiektu(p: PozycjaObiektu[]): ObiektKontroli['status'] {
+function statusObiektu(p: PozycjaObiektu[], odpuszczenia = 0): ObiektKontroli['status'] {
   const wymagane = p.filter((x) => x.stan !== 'nie_dotyczy');
   const ok = wymagane.filter((x) => x.stan === 'zrobione' || x.stan === 'poprzedni').length;
-  return ok === wymagane.length ? 'Zrobione' : ok === 0 ? 'Do zrobienia' : 'W trakcie';
+  return ok + odpuszczenia >= wymagane.length ? 'Zrobione' : ok === 0 ? 'Do zrobienia' : 'W trakcie';
 }
 
 /** Czas na obiektach wg ERPS: wizyty scalone (te same godziny przy kilku typach kontroli liczone raz). */
@@ -649,7 +654,7 @@ export function planTygodnia(w: WynikKontroli, start: string, wolne: Map<string,
     const obciazenie = robocze.map(() => 0);
     for (const g of lista) {
       const i = obciazenie.indexOf(Math.min(...obciazenie));
-      robocze[i].trasy.push({ trasa: g.trasa, obiekty: g.ob.map((o) => ({ idRof: o.idRof, nazwa: o.nazwa, brakuje: o.pozycje.filter((p) => p.stan === 'brak').map((p) => POZYCJE.find((x) => x.id === p.pozycja)!.nazwa) })) });
+      robocze[i].trasy.push({ trasa: g.trasa, obiekty: g.ob.map((o) => ({ idRof: o.idRof, nazwa: o.nazwa, brakuje: [...o.pozycje.filter((p) => p.stan === 'brak').map((p) => POZYCJE.find((x) => x.id === p.pozycja)!.nazwa), ...(o.odpuszczone ? [`wystarczy ${o.brakuje} z ${o.brakujeBazowo} – urlop / L4`] : [])] })) });
       obciazenie[i] += g.braki;
     }
   } else if (lista.length) uwagi.push('Brak dni roboczych w tym tygodniu w wybranym miesiącu – braki obiektowe nie zostały rozplanowane.');

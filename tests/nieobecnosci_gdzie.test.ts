@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { brakiObiektow, celeMiesiaca, celeObiektow, dniRobocze, najblizszyDzienPracy, obecnosc, tempo, type Nieobecnosc } from '../src/core/nieobecnosci';
+import { celeMiesiaca, celeObiektow, dniRobocze, najblizszyDzienPracy, obecnosc, tempo, type Nieobecnosc } from '../src/core/nieobecnosci';
 import { planTygodnia, przelicz, pusteDane, type ObiektKontroli, type WynikKontroli } from '../src/core/kontrole';
 import { maPowod, poDrodze, rekomendacje, wgTras } from '../src/core/rekomendacje';
 import { DEFAULT_CONFIG, type Config } from '../src/core/types';
@@ -62,18 +62,22 @@ describe('Cele norm i obiektów po odliczeniu', () => {
     expect(w.podsumowanie.normyCel).toBe(8);
     expect(w.normy.find((n) => n.norma.id === 'popoWlasna')).toMatchObject({ cel: 0, celBazowy: 1, brakuje: 0 });
   });
-  it('obiekty: każdy dzień 1/20, cel w dół do pełnego obiektu (na korzyść)', () => {
-    const ids = Array.from({ length: 25 }, (_, i) => i + 1);
-    const o4 = obecnosc([urlop('2026-12-14', '2026-12-17')], '2026-12');
-    expect([o4.wsp, o4.wspObiekty]).toEqual([1, 0.8]); // normy bez zmian, obiekty −4/20
-    expect(celeObiektow(ids, o4.wspObiekty)).toMatchObject({ cel: 20, redukcja: 5, maxOdpuszczen: 5 });
-    const o7 = obecnosc([urlop('2026-12-14', '2026-12-22')], '2026-12'); // 7 dni
-    const c = celeObiektow(ids, o7.wspObiekty, [1, 2, 99]);
-    expect([c.dokladnie, c.cel, c.redukcja, c.maxOdpuszczen, c.odpuszczone, c.doWyboru]).toEqual([16.25, 16, 9, 9, [1, 2], 7]);
-    expect(celeObiektow(ids, 1 - 9 / 20)).toMatchObject({ dokladnie: 13.75, cel: 13, redukcja: 12 }); // 9 dni
-    expect(celeObiektow(ids, 1 - 10 / 20)).toMatchObject({ dokladnie: 12.5, cel: 12, redukcja: 13 }); // 10 dni
-    expect(brakiObiektow(c, 15)).toBe(1);
-    expect(celeObiektow(ids, 1).redukcja).toBe(0);
+  it('obiekty: na każdym obiekcie 1 kontrola za 5 dni, na korzyść (9–10 dni = 2)', () => {
+    expect([0, 3, 4, 5, 8, 9, 10, 13, 14, 19, 25].map((d) => celeObiektow(d).naObiekt)).toEqual([0, 0, 1, 1, 1, 2, 2, 2, 3, 4, 4]);
+    expect(celeObiektow(5).doNastepnej).toBe(4); // do 9 dni
+    expect(celeObiektow(19).doNastepnej).toBe(0);
+  });
+  it('obiekty: odliczenie w checkliście – braki maleją, obiekt zamyka się przy pokryciu', () => {
+    const cfgOb = { ...cfg, obiekty: [{ idRof: 1, kontroleMiesieczne: true, nazwaKrotka: 'A' }] } as Config;
+    const dane = pusteDane('2026-12');
+    dane.znaczniki['1:alkomat'] = { stan: 'zrobione', data: '2026-12-02' };
+    dane.znaczniki['1:spotkanie'] = { stan: 'zrobione', data: '2026-12-02' };
+    const bez = przelicz(dane, cfgOb).obiekty[0];
+    expect([bez.brakuje, bez.status]).toEqual([2, 'W trakcie']);
+    const jeden = przelicz(dane, cfgOb, undefined, undefined, { odpuszczeniaNaObiekt: 1 }).obiekty[0];
+    expect([jeden.brakujeBazowo, jeden.odpuszczone, jeden.brakuje, jeden.status]).toEqual([2, 1, 1, 'W trakcie']);
+    const dwa = przelicz(dane, cfgOb, undefined, undefined, { odpuszczeniaNaObiekt: 2 });
+    expect([dwa.obiekty[0].brakuje, dwa.obiekty[0].status, dwa.podsumowanie.pozycjeBrak]).toEqual([0, 'Zrobione', 0]);
   });
   it('tempo pomija dni wolne', () => {
     const t = tempo([urlop('2026-12-28', '2026-12-29')], '2026-12', '2026-12-28', 4, 2);

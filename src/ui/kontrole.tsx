@@ -145,10 +145,10 @@ function Normy({ ctx, m, odswiez, otworzNieobecnosci }: { ctx: Ctx; m: MiesiacKo
   };
   return (
     <>
-      {m.cele.korekta && (
+      {(m.cele.korekta || m.celeObiektow.naObiekt > 0) && (
         <div class="karta ostrzezenie">
           <b>Cele po odliczeniu nieobecności: {m.wynik.podsumowanie.normyCel} z {m.cele.bazaSuma}</b>
-          <p class="drobny">Urlop + L4: {m.obecnosc.absencja} dni roboczych → odpada {m.obecnosc.cwiartki}/4 (współczynnik {m.obecnosc.wsp.toLocaleString('pl-PL')}).{m.cele.doWyboru ? ` Wskaż jeszcze ${m.cele.doWyboru} ${m.cele.doWyboru === 1 ? 'kontrolę' : 'kontrole'} do odpuszczenia.` : ''}{m.celeObiektow.redukcja ? ` Obiekty: cel ${m.celeObiektow.cel.toLocaleString('pl-PL')} z ${m.celeObiektow.razem}${m.celeObiektow.doWyboru ? `, do wskazania ${m.celeObiektow.doWyboru}` : ''}.` : ''}</p>
+          <p class="drobny">Urlop + L4: {m.obecnosc.absencja} dni roboczych → odpada {m.obecnosc.cwiartki}/4 (współczynnik {m.obecnosc.wsp.toLocaleString('pl-PL')}).{m.cele.doWyboru ? ` Wskaż jeszcze ${m.cele.doWyboru} ${m.cele.doWyboru === 1 ? 'kontrolę' : 'kontrole'} do odpuszczenia.` : ''}{m.celeObiektow.naObiekt ? ` Obiekty: na każdym możesz odpuścić ${m.celeObiektow.naObiekt} ${m.celeObiektow.naObiekt === 1 ? 'kontrolę' : 'kontrole'} (odliczane automatycznie).` : ''}</p>
           <button class="przycisk maly" onClick={otworzNieobecnosci}>Szczegóły i wybór</button>
         </div>
       )}
@@ -296,6 +296,7 @@ function Obiekty({ ctx, m, odswiez, sp }: { ctx: Ctx; m: MiesiacKontroli; odswie
               <span class={`etykieta ${o.status === 'Zrobione' ? 'ok' : o.status === 'W trakcie' ? 'zolty' : ''}`}>{o.status}</span>
             </div>
             <p class="drobny">{o.trasa}{o.cykl === 'dwumiesieczny' ? ' · cykl 2-mies.' : ''}{o.ostatniaWizyta ? ` · ostatnia wizyta wg ERPS: ${dm(o.ostatniaWizyta)}` : ''}</p>
+            {o.odpuszczone > 0 && <p class="drobny zolty">Urlop / L4: z {o.brakujeBazowo} {o.brakujeBazowo === 1 ? 'braku' : 'braków'} {o.odpuszczone} odpuszczon{o.odpuszczone === 1 ? 'y' : 'e'} – {o.brakuje ? `zostaje ${o.brakuje} (dowolna z brakujących)` : 'obiekt zamknięty'}.</p>}
             <div class="poz">
               {o.pozycje.map((p) => {
                 const def = POZYCJE.find((x) => x.id === p.pozycja)!;
@@ -494,8 +495,7 @@ function Plan({ ctx, m, sp, mag }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx
     const n = nieobecnoscDnia(m.nieobecnosci, ds);
     if (n) wolne.set(ds, TYP_NIEOBECNOSCI[n.typ].nazwa);
   }
-  const odpOb = new Set(m.celeObiektow.odpuszczone);
-  const p = planTygodnia({ ...m.wynik, obiekty: m.wynik.obiekty.filter((o) => !odpOb.has(o.idRof)) }, start, wolne);
+  const p = planTygodnia(m.wynik, start, wolne);
   const tekst = tekstPlanu(p);
   const nazwaObMag = (id?: number) => (id === undefined ? '' : m.config.obiekty.find((o) => o.idRof === id)?.nazwaNotion ?? m.config.obiekty.find((o) => o.idRof === id)?.nazwaKrotka ?? String(id));
   const wyd = wydarzeniaPlanu(p, sp.lista, sp.nazwa, dzisiaj(), mag.logistyka.filter(czyOtwartaLog).map((x) => ({ id: x.id, tytul: x.tytul, termin: x.termin, obiekt: nazwaObMag(x.idRof), rodzaj: RODZAJ_LOG[x.rodzaj].nazwa })));
