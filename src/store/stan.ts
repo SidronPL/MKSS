@@ -308,7 +308,7 @@ export async function przeliczKontroleMiesiaca(okres: string): Promise<MiesiacKo
   const ob = obecnosc(nieobecnosci, okres);
   const tryb = config.zaokraglenieNorm ?? 'dol';
   const cele = celeMiesiaca(config, ob.wsp, tryb, dane.odpuszczone ?? {});
-  const celeOb = celeObiektow(config.obiekty.filter((o) => o.kontroleMiesieczne).map((o) => o.idRof), ob.wsp, tryb, dane.odpuszczoneObiekty ?? []);
+  const celeOb = celeObiektow(config.obiekty.filter((o) => o.kontroleMiesieczne).map((o) => o.idRof), ob.wspObiekty, dane.odpuszczoneObiekty ?? []);
   return {
     okres, dane, config, poprzedni, nieobecnosci, obecnosc: ob, cele, celeObiektow: celeOb,
     wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, cele.korekta ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}),

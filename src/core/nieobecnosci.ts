@@ -81,7 +81,8 @@ export interface Obecnosc {
   absencja: number; // robocze dni urlopu + L4 (podstawa redukcji)
   cwiartki: number; // pełne bloki po 5 dni
   doNastepnej: number; // ile dni absencji brakuje do kolejnej 1/4 (0 = redukcja już 100%)
-  wsp: number; // 1 − 1/4 × ćwiartki (min. 0)
+  wsp: number; // normy: 1 − 1/4 × ćwiartki (min. 0) – tylko pełne bloki po 5 dni
+  wspObiekty: number; // kontrole obiektów: także niepełny tydzień – 1/20 za każdy dzień (np. 4 dni → 0,80), min. 0
 }
 
 export function obecnosc(lista: Nieobecnosc[], okres: string): Obecnosc {
@@ -94,6 +95,7 @@ export function obecnosc(lista: Nieobecnosc[], okres: string): Obecnosc {
   return {
     okres, robocze: r.length, wolne: w.size, wgTypu, obecne: r.length - w.size,
     absencja, cwiartki, doNastepnej: cwiartki >= 4 ? 0 : DNI_NA_CWIARTKE - (absencja % DNI_NA_CWIARTKE), wsp: 1 - cwiartki / 4,
+    wspObiekty: Math.max(0, 1 - absencja / (4 * DNI_NA_CWIARTKE)),
   };
 }
 
@@ -158,20 +160,32 @@ export function mapaCelow(c: CeleMiesiaca): Partial<Record<NormaId, number>> {
 
 export interface CeleObiektow {
   razem: number; // obiekty z arkuszem miesięcznym
-  dokladnie: number;
-  cel: number;
-  redukcja: number;
-  odpuszczone: number[]; // idRof, maks. tyle, ile redukcja
+  wsp: number;
+  cel: number; // razem × wsp, w setnych (np. 16,25)
+  redukcja: number; // razem − cel (w setnych)
+  maxOdpuszczen: number; // pełne obiekty do wskazania = część całkowita redukcji
+  odpuszczone: number[]; // idRof
   doWyboru: number;
 }
 
-/** Kontrole obiektów – ta sama zasada: cel = zaokrąglenie(liczba obiektów × wsp); które odpadają – wskazujesz sam. */
-export function celeObiektow(idRofs: number[], wsp: number, tryb: Zaokraglenie, odpuszczone: number[] = []): CeleObiektow {
+const setne = (x: number) => Math.round(x * 100) / 100;
+
+/**
+ * Kontrole obiektów: 1/4 za pełne 5 dni urlopu / L4, a niepełny tydzień liczony w setnych (1/20 obiektów za dzień).
+ * Cel w setnych: 25 × 0,80 = 20,00; 25 × 0,65 = 16,25. Pełne obiekty z redukcji wskazujesz sam; reszta ułamkowa zmniejsza braki.
+ */
+export function celeObiektow(idRofs: number[], wsp: number, odpuszczone: number[] = []): CeleObiektow {
   const razem = idRofs.length;
-  const cel = Math.min(razem, zaokraglij(razem * wsp, tryb));
-  const redukcja = razem - cel;
-  const odp = [...new Set(odpuszczone)].filter((id) => idRofs.includes(id)).slice(0, redukcja);
-  return { razem, dokladnie: razem * wsp, cel, redukcja, odpuszczone: odp, doWyboru: redukcja - odp.length };
+  const cel = setne(razem * wsp);
+  const redukcja = setne(razem - cel);
+  const maxOdpuszczen = Math.floor(redukcja + 1e-9);
+  const odp = [...new Set(odpuszczone)].filter((id) => idRofs.includes(id)).slice(0, maxOdpuszczen);
+  return { razem, wsp, cel, redukcja, maxOdpuszczen, odpuszczone: odp, doWyboru: maxOdpuszczen - odp.length };
+}
+
+/** Braki obiektów w setnych: cel − odwiedzone (nie mniej niż 0). */
+export function brakiObiektow(c: CeleObiektow, odwiedzone: number): number {
+  return Math.max(0, setne(c.cel - odwiedzone));
 }
 
 export interface Tempo {

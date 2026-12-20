@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { celeMiesiaca, celeObiektow, dniRobocze, najblizszyDzienPracy, obecnosc, tempo, type Nieobecnosc } from '../src/core/nieobecnosci';
+import { brakiObiektow, celeMiesiaca, celeObiektow, dniRobocze, najblizszyDzienPracy, obecnosc, tempo, type Nieobecnosc } from '../src/core/nieobecnosci';
 import { planTygodnia, przelicz, pusteDane, type ObiektKontroli, type WynikKontroli } from '../src/core/kontrole';
 import { maPowod, poDrodze, rekomendacje, wgTras } from '../src/core/rekomendacje';
 import { DEFAULT_CONFIG, type Config } from '../src/core/types';
@@ -53,11 +53,18 @@ describe('Cele norm i obiektów po odliczeniu', () => {
     expect(w.podsumowanie.normyCel).toBe(6);
     expect(w.normy.find((n) => n.norma.id === 'rotacja')).toMatchObject({ cel: 0, celBazowy: 2, brakuje: 0 });
   });
-  it('obiekty: 25 × 3/4 = 18,75 → 18 (w dół), odpuszczenia maks. 7', () => {
+  it('obiekty: niepełny tydzień w setnych (1/20 za dzień)', () => {
     const ids = Array.from({ length: 25 }, (_, i) => i + 1);
-    const c = celeObiektow(ids, 0.75, 'dol', [1, 2, 99]);
-    expect([c.cel, c.redukcja, c.odpuszczone, c.doWyboru]).toEqual([18, 7, [1, 2], 5]);
-    expect(celeObiektow(ids, 1, 'dol').redukcja).toBe(0);
+    const o4 = obecnosc([urlop('2026-12-14', '2026-12-17')], '2026-12');
+    expect([o4.wsp, o4.wspObiekty]).toEqual([1, 0.8]); // normy bez zmian, obiekty −4/20
+    expect(celeObiektow(ids, o4.wspObiekty)).toMatchObject({ cel: 20, redukcja: 5, maxOdpuszczen: 5 });
+    const o7 = obecnosc([urlop('2026-12-14', '2026-12-22')], '2026-12'); // 14–18, 21, 22 = 7 dni
+    expect([o7.wsp, o7.wspObiekty]).toEqual([0.75, 0.65]);
+    const c = celeObiektow(ids, o7.wspObiekty, [1, 2, 99]);
+    expect([c.cel, c.redukcja, c.maxOdpuszczen, c.odpuszczone, c.doWyboru]).toEqual([16.25, 8.75, 8, [1, 2], 6]);
+    expect(brakiObiektow(c, 15)).toBe(1.25);
+    expect(brakiObiektow(c, 17)).toBe(0);
+    expect(celeObiektow(ids, 1).redukcja).toBe(0);
   });
   it('tempo pomija dni wolne', () => {
     const t = tempo([urlop('2026-12-28', '2026-12-29')], '2026-12', '2026-12-28', 4, 2);

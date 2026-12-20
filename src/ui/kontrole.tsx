@@ -148,7 +148,7 @@ function Normy({ ctx, m, odswiez, otworzNieobecnosci }: { ctx: Ctx; m: MiesiacKo
       {m.cele.korekta && (
         <div class="karta ostrzezenie">
           <b>Cele po odliczeniu nieobecności: {m.wynik.podsumowanie.normyCel} z {m.cele.bazaSuma}</b>
-          <p class="drobny">Urlop + L4: {m.obecnosc.absencja} dni roboczych → odpada {m.obecnosc.cwiartki}/4 (współczynnik {m.obecnosc.wsp.toLocaleString('pl-PL')}).{m.cele.doWyboru ? ` Wskaż jeszcze ${m.cele.doWyboru} ${m.cele.doWyboru === 1 ? 'kontrolę' : 'kontrole'} do odpuszczenia.` : ''}{m.celeObiektow.doWyboru ? ` Obiekty do odpuszczenia: ${m.celeObiektow.doWyboru}.` : ''}</p>
+          <p class="drobny">Urlop + L4: {m.obecnosc.absencja} dni roboczych → odpada {m.obecnosc.cwiartki}/4 (współczynnik {m.obecnosc.wsp.toLocaleString('pl-PL')}).{m.cele.doWyboru ? ` Wskaż jeszcze ${m.cele.doWyboru} ${m.cele.doWyboru === 1 ? 'kontrolę' : 'kontrole'} do odpuszczenia.` : ''}{m.celeObiektow.redukcja ? ` Obiekty: cel ${m.celeObiektow.cel.toLocaleString('pl-PL')} z ${m.celeObiektow.razem}${m.celeObiektow.doWyboru ? `, do wskazania ${m.celeObiektow.doWyboru}` : ''}.` : ''}</p>
           <button class="przycisk maly" onClick={otworzNieobecnosci}>Szczegóły i wybór</button>
         </div>
       )}

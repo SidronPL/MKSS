@@ -7,7 +7,7 @@ import { statystykaMiesiaca } from '../core/statystyki';
 import { NORMA, type NormaId } from '../core/kontrole';
 import { OPIS_PRIORYTETU, maPowod, poDrodze, rekomendacje, wgTras, type Rekomendacja } from '../core/rekomendacje';
 import {
-  DNI_NA_CWIARTKE, TYP_NIEOBECNOSCI, czyWeekend, dniMiesiaca, fmtUlamek, najblizszyDzienPracy, nieobecnoscDnia, swieto, tempo,
+  DNI_NA_CWIARTKE, TYP_NIEOBECNOSCI, brakiObiektow, czyWeekend, dniMiesiaca, fmtUlamek, najblizszyDzienPracy, nieobecnoscDnia, swieto, tempo,
   type Nieobecnosc, type TypNieobecnosci, type Zaokraglenie,
 } from '../core/nieobecnosci';
 import type { Sprawa } from '../core/sprawy';
@@ -15,6 +15,8 @@ import type { Magazyn } from '../core/magazyn';
 
 const dm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 const DNI_KR = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
+/** 1 obiekt, 2–4 obiekty, 5+ obiektów, ułamek – obiektu. */
+const obiektow = (n: number) => (!Number.isInteger(n) ? 'obiektu' : n === 1 ? 'obiekt' : [2, 3, 4].includes(n % 10) && ![12, 13, 14].includes(n % 100) ? 'obiekty' : 'obiektów');
 const dzienTyg = (d: string) => DNI_KR[new Date(`${d}T12:00:00Z`).getUTCDay()];
 
 export function dzisiaj(): string {
@@ -33,7 +35,7 @@ function KartaTempa({ m, nieodwiedzone }: { m: MiesiacKontroli; nieodwiedzone: n
   const odDnia = m.okres > dzis.slice(0, 7) ? `${m.okres}-01` : dzis;
   const brak = m.wynik.normy.reduce((s, n) => s + n.brakuje, 0);
   const brakPuli = Math.max(0, m.wynik.podsumowanie.normyCel - m.wynik.podsumowanie.normyWykonane);
-  const doOdwiedzenia = Math.max(0, m.celeObiektow.cel - (m.celeObiektow.razem - nieodwiedzone)); // cel po odliczeniu − już odwiedzone
+  const doOdwiedzenia = brakiObiektow(m.celeObiektow, m.celeObiektow.razem - nieodwiedzone); // cel (w setnych) − już odwiedzone
   nieodwiedzone = doOdwiedzenia;
   const t = tempo(m.nieobecnosci, m.okres, odDnia, brakPuli, doOdwiedzenia);
   return (
@@ -42,7 +44,7 @@ function KartaTempa({ m, nieodwiedzone }: { m: MiesiacKontroli; nieodwiedzone: n
       <div class="kafle">
         <div><b>{t.pozostaleRobocze}</b><span>dni pracy zostało</span></div>
         <div class={brakPuli ? 'zolty' : ''}><b>{brakPuli}</b><span>kontroli normowych brakuje</span></div>
-        <div class={nieodwiedzone ? 'zolty' : ''}><b>{nieodwiedzone}</b><span>obiektów do odwiedzenia</span></div>
+        <div class={nieodwiedzone ? 'zolty' : ''}><b>{fmtUlamek(nieodwiedzone)}</b><span>obiektów do odwiedzenia</span></div>
       </div>
       {t.pozostaleRobocze > 0 ? (
         <p class="drobny">Na 1 dzień pracy: <b>{fmtUlamek(t.kontroliNaDzien ?? 0)}</b> kontroli normowej i <b>{fmtUlamek(t.obiektowNaDzien ?? 0)}</b> obiektu. Dni pracy = robocze bez świąt i bez Twoich nieobecności.{brak !== brakPuli ? ` (Po normach osobno brakuje ${brak} – wskaż w Nieobecnościach, które kontrole odpuszczasz.)` : ''}</p>
@@ -193,7 +195,7 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
   };
   const odpuscObiekt = async (idRof: number, wl: boolean) => {
     const obecne = co.odpuszczone;
-    if (wl && co.doWyboru <= 0) return ctx.setKomunikat(`Odpuszczasz już ${co.redukcja} – tyle, ile wynika z nieobecności.`);
+    if (wl && co.doWyboru <= 0) return ctx.setKomunikat(`Odpuszczasz już ${co.maxOdpuszczen} – tyle pełnych obiektów wynika z nieobecności.`);
     await stan.zapiszKontrole({ ...m.dane, odpuszczoneObiekty: wl ? [...obecne, idRof] : obecne.filter((x) => x !== idRof) });
     odswiez();
   };
@@ -283,12 +285,20 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
       <div class="karta">
         <div class="rzad miedzy" style={{ margin: 0 }}>
           <h3>Kontrole obiektów</h3>
-          <b class={co.redukcja ? 'zolty' : ''}>{co.cel}{co.redukcja ? ` z ${co.razem}` : ''}</b>
+          <b class={co.redukcja ? 'zolty' : ''}>{fmtUlamek(co.cel)}{co.redukcja ? ` z ${co.razem}` : ''}</b>
         </div>
-        <p class="drobny">{co.razem} obiektów × {fmtUlamek(c.wsp)} = {fmtUlamek(co.dokladnie)} → <b>{co.cel}</b>{co.redukcja ? `, czyli o ${co.redukcja} ${co.redukcja === 1 ? 'obiekt' : 'obiektów'} mniej` : ''}. Ta sama zasada i to samo zaokrąglenie co przy normach.</p>
-        {co.redukcja > 0 && (
+        <p class="drobny">
+          {co.razem} obiektów × {fmtUlamek(co.wsp)} = <b>{fmtUlamek(co.cel)}</b>{co.redukcja ? `, czyli o ${fmtUlamek(co.redukcja)} ${obiektow(co.redukcja)} mniej` : ''}.
+          {' '}Przy obiektach liczy się też niepełny tydzień: każdy dzień urlopu / L4 = 1/20 (5 dni = 1/4), w setnych.
+        </p>
+        {(() => {
+          const odw = m.wynik.obiekty.filter((o) => (o.ostatniaWizyta ?? '').startsWith(m.okres) || (o.cykl === 'dwumiesieczny' && !!o.ostatniaWizyta)).length;
+          const b = brakiObiektow(co, odw);
+          return <p>Odwiedzone w cyklu: <b>{odw}</b> z {fmtUlamek(co.cel)} → brakuje <b class={b ? 'zolty' : 'ok'}>{fmtUlamek(b)}</b></p>;
+        })()}
+        {co.maxOdpuszczen > 0 && (
           <>
-            <p><b>Wybierz obiekty, które odpuszczasz w tym miesiącu</b>{co.doWyboru ? <span class="zolty"> – do wskazania: {co.doWyboru}</span> : <span class="ok"> ✓</span>}</p>
+            <p><b>Wybierz {co.maxOdpuszczen} {obiektow(co.maxOdpuszczen)}, które odpuszczasz w tym miesiącu</b>{co.redukcja > co.maxOdpuszczen ? <span class="drobny"> (reszta {fmtUlamek(co.redukcja - co.maxOdpuszczen)} zmniejsza braki)</span> : ''}{co.doWyboru ? <span class="zolty"> – do wskazania: {co.doWyboru}</span> : <span class="ok"> ✓</span>}</p>
             {[...m.wynik.obiekty].sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl')).map((o) => {
               const zaz = co.odpuszczone.includes(o.idRof);
               const odw = (o.ostatniaWizyta ?? '').startsWith(m.okres);
