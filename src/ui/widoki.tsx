@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Ctx } from './App';
 import * as stan from '../store/stan';
 import * as db from '../store/db';
-import type { Alert, Config, ObiektConfig, StatusObiektu } from '../core/types';
+import type { Alert, Config, NotionPracownik, ObiektConfig, StatusObiektu } from '../core/types';
 import type { Osoba, ObiektStan } from '../core/analiza';
 import type { Wykaz } from '../core/wykazy';
 import { nazwaPliku, zapiszWykaz } from '../core/excel';
@@ -31,7 +31,7 @@ export function ImportPliku({ ctx, etykieta = 'Importuj plik', akceptuj = '.xls,
         if (w.rodzaj === 'duplikat') wyniki.push(`${f.name}: ten plik był już zaimportowany`);
         if (w.rodzaj === 'lista') wyniki.push(`Wykaz ${w.lista} za ${stan.nazwaOkresuKrotka(w.okres)}: ${w.pozycje} pozycji`);
         if (w.rodzaj === 'migracja') wyniki.push(`Przeniesienie z Notion (${w.miesiace.map(stan.nazwaOkresuKrotka).join(', ')}): wpisów ${w.wpisow}, oznaczeń ${w.znacznikow}, notatek ${w.notatek}${w.pominieto ? `, pominięto istniejące: ${w.pominieto}` : ''}`);
-        if (w.rodzaj === 'erps') wyniki.push(`ERPS ${w.okresy.map(stan.nazwaOkresuKrotka).join(', ')}: ${w.wierszy} wpisów, nowych ${w.nowych}${w.bledow ? `, pominięte z błędem: ${w.bledow}` : ''}`);
+        if (w.rodzaj === 'erps') wyniki.push(`ERPS ${w.okresy.map(stan.nazwaOkresuKrotka).join(', ')}: ${w.wierszy} wpisów, nowych ${w.nowych}${w.bledow ? `, pominięte z błędem: ${w.bledow}` : ''}. ${w.normowych ? `Wpisów liczonych do norm: ${w.normowych}.` : 'Brak typów normowych (rotacja, popołudniowa, nocna, obserwacja, prowokacja) – wizyty wieczorne są w „Do wyjaśnienia”, czas i statystyki uzupełnione.'}`);
         if (w.rodzaj === 'start') wyniki.push(`Konfiguracja: ${w.obiekty} obiektów, ${w.pracownicy} kart z Notion`);
       } catch (err) {
         wyniki.push(`${f.name}: ${(err as Error).message}`);
@@ -52,9 +52,9 @@ export function ImportPliku({ ctx, etykieta = 'Importuj plik', akceptuj = '.xls,
 function Pusto({ ctx }: { ctx: Ctx }) {
   return (
     <div class="karta">
-      <h2>Brak danych</h2>
-      <p>Zaimportuj eksport ROF (.xls). Ze Sparka: załącznik → Udostępnij → Zapisz w Plikach, potem „Importuj plik”.</p>
-      <p>Przy pierwszym uruchomieniu zaimportuj też <b>konfiguracja_start.json</b> oraz wykazy STU-IZP i Orzeczeni z poprzedniego miesiąca (baza list).</p>
+      <h2>Ta zakładka wymaga eksportu ROF</h2>
+      <p>Dane tej zakładki (posterunki, godziny, stawki, alerty, wykazy premii) pochodzą z miesięcznego eksportu ROF (.xls). Ze Sparka/Poczty: załącznik → Udostępnij → Zachowaj w Plikach, potem „Importuj plik”.</p>
+      <p class="drobny">Bez ROF działają: Kontrole (normy, obiekty, sprawy, plan, statystyki), lista pracowników z Notion (Ludzie) i lista obiektów (Obiekty). Do wykazów premii potrzebne są też wykazy STU-IZP i Orzeczeni z poprzedniego miesiąca.</p>
       <ImportPliku ctx={ctx} />
     </div>
   );
@@ -198,7 +198,7 @@ export function Obiekty(ctx: Ctx) {
   const m = ctx.miesiac;
   const [wybrany, setWybrany] = useState<number | undefined>();
   const [trasa, setTrasa] = useState<string>('');
-  if (!m) return <Pusto ctx={ctx} />;
+  if (!m) return <ObiektyBezRof ctx={ctx} />;
   const ob = m.analiza.obiekty;
   const trasy = [...new Set(ob.map((o) => o.trasa ?? '').filter(Boolean))].sort();
   if (wybrany) {
@@ -285,7 +285,7 @@ export function Ludzie(ctx: Ctx) {
   const [bezZwolnionych, setBezZwolnionych] = useState(true);
   const [wybrany, setWybrany] = useState<string | undefined>();
   const notion = useMemo(() => indeksNotion(m?.notion ?? []), [m]);
-  if (!m) return <Pusto ctx={ctx} />;
+  if (!m) return <LudzieZNotion ctx={ctx} />;
   if (wybrany && m.analiza.osoby[wybrany]) return <KartaOsoby ctx={ctx} o={m.analiza.osoby[wybrany]} wstecz={() => setWybrany(undefined)} />;
 
   const kandydaci = new Set(m.analiza.kandydaciZmianyOb.map((k) => k.pesel));
@@ -620,5 +620,84 @@ function PotwierdzWykluczenia({ ctx, config, upd }: { ctx: Ctx; config: Config; 
         </div>
       ))}
     </div>
+  );
+}
+
+
+// ======================= BEZ ROF: dane z Notion i konfiguracji =======================
+
+function LudzieZNotion({ ctx }: { ctx: Ctx }) {
+  const [lista, setLista] = useState<NotionPracownik[] | undefined>();
+  const [szukaj, setSzukaj] = useState('');
+  const [bezZwolnionych, setBezZwolnionych] = useState(true);
+  const [auto, setAuto] = useState(false);
+  useEffect(() => { stan.wczytajNotion().then(setLista); }, [ctx.wersja]);
+  if (!lista) return <div class="karta">…</div>;
+  if (!lista.length) return <Pusto ctx={ctx} />;
+  const q = klucz(szukaj);
+  const widoczni = lista
+    .filter((n) => !q || klucz(`${n.nazwa} ${n.obiektGlownyNotion}`).includes(q))
+    .filter((n) => !bezZwolnionych || !n.zwolniony)
+    .filter((n) => !auto || n.auto)
+    .sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
+  return (
+    <>
+      <div class="karta">
+        <p class="drobny">Pracownicy z kart Notion ({lista.length}). Godziny, posterunki i stawki pojawią się po imporcie eksportu ROF.</p>
+        <input placeholder="Szukaj: nazwisko lub obiekt" value={szukaj} onInput={(e) => setSzukaj((e.target as HTMLInputElement).value)} />
+      </div>
+      <div class="filtry">
+        <Chip aktywny={bezZwolnionych} onClick={() => setBezZwolnionych(!bezZwolnionych)}>Bez zwolnionych</Chip>
+        <Chip aktywny={auto} onClick={() => setAuto(!auto)}>Z autem</Chip>
+      </div>
+      <p class="drobny">{widoczni.length} osób</p>
+      {widoczni.map((n) => (
+        <div class={`karta ${n.zwolniony ? 'wyszarz' : ''}`}>
+          <div class="rzad miedzy" style={{ margin: 0 }}>
+            <b>{n.nazwa}</b>
+            {n.telefon && <a class="przycisk maly" style={{ marginTop: 0 }} href={`tel:${n.telefon.replace(/[^+\d]/g, '')}`}>📞 {n.telefon}</a>}
+          </div>
+          <p class="drobny">
+            {n.obiektGlownyNotion || 'brak obiektu głównego'}
+            {n.pomocnik ? ` · pomocnik: ${n.pomocnik}${n.pomocnikObiekty ? ` (${n.pomocnikObiekty})` : ''}` : ''}
+            {n.auto ? ' · auto' : ''}
+            {n.zwolniony ? ' · zwolniony' : ''}
+          </p>
+        </div>
+      ))}
+    </>
+  );
+}
+
+function ObiektyBezRof({ ctx }: { ctx: Ctx }) {
+  const [cfg, setCfg] = useState<Config | undefined>();
+  const [ludzie, setLudzie] = useState<NotionPracownik[]>([]);
+  useEffect(() => { stan.wczytajConfig().then(setCfg); stan.wczytajNotion().then(setLudzie); }, [ctx.wersja]);
+  if (!cfg) return <div class="karta">…</div>;
+  if (!cfg.obiekty.length) return <Pusto ctx={ctx} />;
+  const STATUS: Record<string, string> = { staly: 'stały', sporadyczny: 'sporadyczny', niedziele: 'niedziele niehandlowe', nie_moj: 'nie mój' };
+  const nazwa = (o: Config['obiekty'][number]) => o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof);
+  const przypisani = (o: Config['obiekty'][number]) => {
+    // dokładna zgodność nazwy (Notion / skrót / pełna nazwa ROF) - bez dopasowań częściowych, żeby "STO" nie łapało "STOEN"
+    const k = [o.nazwaNotion, o.nazwaKrotka, o.nazwaRof].filter(Boolean).map((x) => klucz(x!));
+    return ludzie.filter((n) => !n.zwolniony && n.obiektGlownyNotion && k.includes(klucz(n.obiektGlownyNotion))).length;
+  };
+  const lista = [...cfg.obiekty].sort((a, b) => (a.trasa ?? 'zz').localeCompare(b.trasa ?? 'zz', 'pl') || nazwa(a).localeCompare(nazwa(b), 'pl'));
+  return (
+    <>
+      <div class="karta">
+        <p class="drobny">Obiekty z konfiguracji ({cfg.obiekty.length}). Arkusze miesięczne i sprawy: zakładka Kontrole → Obiekty / Sprawy. Posterunki, godziny i obsada pojawią się po imporcie eksportu ROF.</p>
+      </div>
+      {lista.map((o) => (
+        <div class={`karta ${o.status !== 'staly' ? 'wyszarz' : ''}`}>
+          <b>{nazwa(o)}</b>
+          <p class="drobny">
+            {(o.status && STATUS[o.status]) ?? o.status ?? ""}{o.trasa ? ` · trasa ${o.trasa}` : ''}{o.kontroleMiesieczne ? ` · arkusz miesięczny (${o.cykl === 'dwumiesieczny' ? 'co 2 mies.' : 'co miesiąc'})` : ''}
+            {przypisani(o) ? ` · pracowników (Notion): ${przypisani(o)}` : ''}
+          </p>
+          {o.nazwaRof && <p class="drobny">{o.nazwaRof}</p>}
+        </div>
+      ))}
+    </>
   );
 }

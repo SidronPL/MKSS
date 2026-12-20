@@ -9,7 +9,7 @@ import { DEFAULT_CONFIG, type AlertDecision, type Config, type NotionPracownik, 
 import * as db from './db';
 import * as XLSX from 'xlsx';
 import { czyErps, czytajErps, kluczWiersza } from '../core/erps';
-import { przelicz as przeliczKontrole, pusteDane, type DaneKontroli, type NotatkaObiektu, type WpisReczny, type WynikKontroli, type ZnacznikMies } from '../core/kontrole';
+import { przelicz as przeliczKontrole, pusteDane, czyTypNormy, type DaneKontroli, type NotatkaObiektu, type WpisReczny, type WynikKontroli, type ZnacznikMies } from '../core/kontrole';
 
 export interface ImportRof {
   okres: string;
@@ -69,7 +69,7 @@ export type WynikImportu =
   | { rodzaj: 'lista'; okres: string; lista: 'STU-IZP' | 'ORZECZENI'; pozycje: number }
   | { rodzaj: 'start'; obiekty: number; pracownicy: number }
   | { rodzaj: 'migracja'; miesiace: string[]; wpisow: number; znacznikow: number; notatek: number; pominieto: number }
-  | { rodzaj: 'erps'; okresy: string[]; nowych: number; wierszy: number; bledow: number }
+  | { rodzaj: 'erps'; okresy: string[]; nowych: number; wierszy: number; bledow: number; normowych: number }
   | { rodzaj: 'potwierdz-nadpisanie'; okres: string; plik: string };
 
 /** Rozpoznaje plik i importuje. Nigdy nie poprawia danych: tylko odczyt i zapis zaszyfrowany. */
@@ -226,7 +226,7 @@ async function importujErps(buf: ArrayBuffer, nazwa: string, hash: string): Prom
     d.importy.push({ plik: nazwa, hash, zaimportowano: new Date().toISOString(), wierszy: wiersze.length });
     await zapiszKontrole(d);
   }
-  return { rodzaj: 'erps', okresy: p.okresy, nowych, wierszy: p.wiersze.length, bledow: p.bledy.length };
+  return { rodzaj: 'erps', okresy: p.okresy, nowych, wierszy: p.wiersze.length, bledow: p.bledy.length, normowych: p.wiersze.filter((w) => czyTypNormy(w.typ)).length };
 }
 
 export interface MiesiacKontroli {

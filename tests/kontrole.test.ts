@@ -198,3 +198,16 @@ describe('święta w planie', () => {
     expect(swieta(2027).get('2027-03-28')).toBe('Wielkanoc');
   });
 });
+
+describe('kandydaci popołudniówki bez typu w ERPS', () => {
+  it('wizyta 18:00 na moim obiekcie trafia do decyzji, nie do licznika; po zaliczeniu liczy się', () => {
+    const w = { obiekt: 'ALFA LOGISTYKA TESTOWA 5 WARSZAWA', typ: 'Inspektor_stan obiektu_CCTV', inspektor: 'I', data: '2026-12-01', od: '18:00', do: '18:30', minuty: 30 } as ErpsWiersz;
+    const r = przelicz({ ...pusteDane('2026-12'), wiersze: [w, { ...w, typ: 'Kontrola wizerunku' }, { ...w, od: '10:00', do: '10:30' }] }, cfg);
+    const n = r.normy.find((x) => x.norma.id === 'popoWlasna')!;
+    expect(n.wykonano).toBe(0);
+    expect(n.pozycje.filter((z) => z.status === 'do_decyzji')).toHaveLength(1);
+    const id = n.pozycje[0].id;
+    const r2 = przelicz({ ...pusteDane('2026-12'), wiersze: [w], decyzje: { [id]: { status: 'zalicz', komentarz: '', data: '' } } }, cfg);
+    expect(r2.normy.find((x) => x.norma.id === 'popoWlasna')!.wykonano).toBe(1);
+  });
+});

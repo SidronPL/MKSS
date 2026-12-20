@@ -51,6 +51,11 @@ const TYP_NORMY: Record<string, 'rotacja' | 'obserwacja' | 'prowokacja' | 'popo'
   'kontrola nocna': 'noc',
 };
 
+/** Czy typ wpisu ERPS sam liczy się do normy (Kontrola rotacji / popołudniowa / nocna, Obserwacja, Prowokacja). */
+export function czyTypNormy(typ: string): boolean {
+  return !!TYP_NORMY[klucz(typ)];
+}
+
 export function celNormy(cfg: Config, id: NormaId): number {
   const v = cfg.normy?.[id];
   return typeof v === 'number' && v >= 0 ? v : NORMA[id].cel;
@@ -355,6 +360,36 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
         zaliczenia.push(decyzja({ ...baza, id: id('noc'), norma: 'nocWlasna', status: ok ? 'zaliczone' : 'do_decyzji', powod }));
       }
     }
+  }
+
+  // --- kandydaci: wizyty w oknie popołudniowym / nocnym na moich obiektach i obiektach DK, ale bez typu normy w ERPS.
+  // Nigdy nie zaliczane automatycznie (zero zgadywania) - trafiają do decyzji z jawnym powodem.
+  const wizyty = new Map<string, ErpsWiersz[]>();
+  for (const w of wierszeNorm) {
+    const k = `${klucz(w.obiekt)}|${w.data}|${w.od}`;
+    const l = wizyty.get(k);
+    if (l) l.push(w); else wizyty.set(k, [w]);
+  }
+  for (const grupa of wizyty.values()) {
+    if (grupa.some((w) => TYP_NORMY[klucz(w.typ)])) continue;
+    const w = grupa[0];
+    if (czyBiuro(w)) continue;
+    const p = przyp(w.obiekt);
+    if (!(p.pewnosc === 'reczne' || p.pewnosc === 'auto') || (p.kat !== 'moj' && p.kat !== 'drugi')) continue;
+    // kandydat tylko, gdy wizyta ZACZYNA się w oknie (samo zahaczenie o 17:00 to zwykle koniec dziennej kontroli)
+    const start = naMinuty(w.od);
+    const noc = start >= 22 * 60 || start < 6 * 60;
+    const popo = !noc && start >= 17 * 60;
+    if (!noc && !popo) continue;
+    const norma: NormaId = noc ? (p.kat === 'drugi' ? 'nocDrugi' : 'nocWlasna') : p.kat === 'drugi' ? 'popoDrugi' : 'popoWlasna';
+    const dzien = dataRozliczenia(w.data, w.od);
+    if (zaliczenia.some((z) => z.norma === norma && z.data === dzien && (z.status === 'zaliczone' || z.id.startsWith('ERPS:kand-')))) continue; // dzień już zaliczony albo ma kandydata
+    const typy = [...new Set(grupa.map((x) => x.typ).filter(Boolean))].join(', ');
+    zaliczenia.push(decyzja({
+      id: `ERPS:kand-${norma}:${klucz(w.obiekt)}:${w.data}:${w.od}`, norma, data: dataRozliczenia(w.data, w.od), od: w.od, do: w.do, minuty: w.minuty,
+      obiekt: etykieta(w, p), idRof: p.idRof, zrodlo: 'erps', status: 'do_decyzji',
+      powod: `wizyta ${w.od}–${w.do} w oknie ${noc ? 'nocnym' : 'popołudniowym'}, ale w ERPS bez typu „Kontrola ${noc ? 'nocna' : 'popołudniowa'}” (typy: ${typy || 'brak'}) – zalicz, jeśli to była ta kontrola`,
+    }));
   }
 
   // --- wpisy ręczne
