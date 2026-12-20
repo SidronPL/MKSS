@@ -7,7 +7,7 @@ import { statystykaMiesiaca } from '../core/statystyki';
 import { NORMA, type NormaId } from '../core/kontrole';
 import { OPIS_PRIORYTETU, maPowod, poDrodze, rekomendacje, wgTras, type Rekomendacja } from '../core/rekomendacje';
 import {
-  TYP_NIEOBECNOSCI, czyWeekend, dniMiesiaca, fmtUlamek, najblizszyDzienPracy, nieobecnoscDnia, swieto, tempo,
+  DNI_NA_CWIARTKE, TYP_NIEOBECNOSCI, czyWeekend, dniMiesiaca, fmtUlamek, najblizszyDzienPracy, nieobecnoscDnia, swieto, tempo,
   type Nieobecnosc, type TypNieobecnosci, type Zaokraglenie,
 } from '../core/nieobecnosci';
 import type { Sprawa } from '../core/sprawy';
@@ -33,7 +33,9 @@ function KartaTempa({ m, nieodwiedzone }: { m: MiesiacKontroli; nieodwiedzone: n
   const odDnia = m.okres > dzis.slice(0, 7) ? `${m.okres}-01` : dzis;
   const brak = m.wynik.normy.reduce((s, n) => s + n.brakuje, 0);
   const brakPuli = Math.max(0, m.wynik.podsumowanie.normyCel - m.wynik.podsumowanie.normyWykonane);
-  const t = tempo(m.nieobecnosci, m.okres, odDnia, brakPuli, nieodwiedzone);
+  const doOdwiedzenia = Math.max(0, m.celeObiektow.cel - (m.celeObiektow.razem - nieodwiedzone)); // cel po odliczeniu − już odwiedzone
+  nieodwiedzone = doOdwiedzenia;
+  const t = tempo(m.nieobecnosci, m.okres, odDnia, brakPuli, doOdwiedzenia);
   return (
     <div class="karta">
       <h3>Tempo do końca miesiąca</h3>
@@ -43,7 +45,7 @@ function KartaTempa({ m, nieodwiedzone }: { m: MiesiacKontroli; nieodwiedzone: n
         <div class={nieodwiedzone ? 'zolty' : ''}><b>{nieodwiedzone}</b><span>obiektów do odwiedzenia</span></div>
       </div>
       {t.pozostaleRobocze > 0 ? (
-        <p class="drobny">Na 1 dzień pracy: <b>{fmtUlamek(t.kontroliNaDzien ?? 0)}</b> kontroli normowej i <b>{fmtUlamek(t.obiektowNaDzien ?? 0)}</b> obiektu. Dni pracy = robocze bez świąt i bez Twoich nieobecności.{brak !== brakPuli ? ` (Po normach osobno brakuje ${brak} – część z puli norm „1” możesz odpuścić w Nieobecnościach.)` : ''}</p>
+        <p class="drobny">Na 1 dzień pracy: <b>{fmtUlamek(t.kontroliNaDzien ?? 0)}</b> kontroli normowej i <b>{fmtUlamek(t.obiektowNaDzien ?? 0)}</b> obiektu. Dni pracy = robocze bez świąt i bez Twoich nieobecności.{brak !== brakPuli ? ` (Po normach osobno brakuje ${brak} – wskaż w Nieobecnościach, które kontrole odpuszczasz.)` : ''}</p>
       ) : <p class="zolty">Brak dni pracy do końca miesiąca.</p>}
     </div>
   );
@@ -59,10 +61,10 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci }: { m: Miesiac
   if (!m.wynik.obiekty.length) return <div class="karta">Brak obiektów z arkuszem miesięcznym. Zaimportuj konfiguracja_start.json.</div>;
 
   const stat = statystykaMiesiaca(m.dane, m.config, { wynik: m.wynik });
-  const lista = rekomendacje({ wynik: m.wynik, stat, cfg: m.config, sprawy, magazyn: mag, dzis });
+  const lista = rekomendacje({ wynik: m.wynik, stat, cfg: m.config, sprawy, magazyn: mag, dzis, odpuszczone: m.celeObiektow.odpuszczone });
   const zPowodem = lista.filter(maPowod);
   const widoczne = wszystkie ? lista : zPowodem.length ? zPowodem : lista.slice(0, 5);
-  const nieodwiedzone = lista.filter((r) => r.wymagaWizyty).length;
+  const nieodwiedzone = lista.filter((r) => r.wymagaWizyty || (r.odpuszczony && !(r.ostatniaWizyta ?? '').startsWith(m.okres))).length;
 
   const dzisWolne = nieobecnoscDnia(m.nieobecnosci, dzis);
   const nastepny = najblizszyDzienPracy(m.nieobecnosci, dzis);
@@ -124,10 +126,10 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci }: { m: Miesiac
 function KartaRek({ r, nr, lista, otwarty, przelacz }: { r: Rekomendacja; nr: number; lista: Rekomendacja[]; otwarty: boolean; przelacz: () => void }) {
   const obok = poDrodze(lista, r);
   return (
-    <div class={`karta klik ${r.priorytet === 1 ? 'ostrzezenie' : ''}`} onClick={przelacz}>
+    <div class={`karta klik ${r.priorytet === 1 && !r.odpuszczony ? 'ostrzezenie' : ''} ${r.odpuszczony ? 'wyszarz' : ''}`} onClick={przelacz}>
       <div class="rzad miedzy" style={{ margin: 0 }}>
         <b>{nr}. {r.nazwa}</b>
-        <span class={`etykieta ${r.priorytet === 1 ? 'zolty' : ''}`}>{OPIS_PRIORYTETU[r.priorytet]}</span>
+        <span class={`etykieta ${r.priorytet === 1 && !r.odpuszczony ? 'zolty' : ''}`}>{r.odpuszczony ? 'Odpuszczony (urlop / L4)' : OPIS_PRIORYTETU[r.priorytet]}</span>
       </div>
       <p class="drobny" style={{ margin: '2px 0' }}>
         🧭 {r.trasa} · {r.wizytyMies} {r.wizytyMies === 1 ? 'wizyta' : 'wizyt'} w mies. · {r.dniOd === undefined ? 'brak wizyty w 2 mies.' : r.dniOd === 0 ? 'dziś' : `${r.dniOd} dni od wizyty`}
@@ -155,6 +157,7 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
   const [uwagi, setUwagi] = useState('');
   const ob = m.obecnosc;
   const c = m.cele;
+  const co = m.celeObiektow;
   const wMies = m.nieobecnosci.filter((n) => n.od <= `${m.okres}-31` && n.do >= `${m.okres}-01`);
 
   const dodaj = async () => {
@@ -178,11 +181,20 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
     await stan.zapiszConfig({ ...cfg, zaokraglenieNorm: t });
     odswiez();
   };
-  const odpusc = async (id: NormaId, wl: boolean) => {
-    const obecne = (m.dane.odpuszczone ?? []).filter((x) => c.pula.normy.includes(x));
-    const nowe = wl ? [...obecne, id] : obecne.filter((x) => x !== id);
-    if (wl && nowe.length > c.pula.redukcja) return ctx.setKomunikat(`Możesz odpuścić najwyżej ${c.pula.redukcja}.`);
-    await stan.zapiszKontrole({ ...m.dane, odpuszczone: nowe });
+  const odpusc = async (id: NormaId, zmiana: number) => {
+    const obecne: Partial<Record<NormaId, number>> = Object.fromEntries(c.normy.filter((n) => n.odpuszczone).map((n) => [n.id, n.odpuszczone]));
+    const n = c.normy.find((x) => x.id === id)!;
+    const nowa = n.odpuszczone + zmiana;
+    if (nowa < 0 || nowa > n.baza) return;
+    if (zmiana > 0 && c.doWyboru <= 0) return ctx.setKomunikat(`Odpuszczasz już ${c.redukcja} – tyle, ile wynika z nieobecności.`);
+    obecne[id] = nowa;
+    await stan.zapiszKontrole({ ...m.dane, odpuszczone: obecne });
+    odswiez();
+  };
+  const odpuscObiekt = async (idRof: number, wl: boolean) => {
+    const obecne = co.odpuszczone;
+    if (wl && co.doWyboru <= 0) return ctx.setKomunikat(`Odpuszczasz już ${co.redukcja} – tyle, ile wynika z nieobecności.`);
+    await stan.zapiszKontrole({ ...m.dane, odpuszczoneObiekty: wl ? [...obecne, idRof] : obecne.filter((x) => x !== idRof) });
     odswiez();
   };
   const stanNormy = (id: NormaId) => m.wynik.normy.find((n) => n.norma.id === id);
@@ -194,13 +206,14 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
         <Kalendarz okres={m.okres} lista={m.nieobecnosci} />
         <div class="kafle">
           <div><b>{ob.robocze}</b><span>dni roboczych</span></div>
-          <div class={ob.wolne ? 'zolty' : ''}><b>{ob.wolne}</b><span>moje wolne (robocze)</span></div>
-          <div><b>{ob.obecne}</b><span>dni obecności</span></div>
+          <div class={ob.absencja ? 'zolty' : ''}><b>{ob.absencja}</b><span>urlop + L4 (robocze)</span></div>
+          <div class={ob.cwiartki ? 'zolty' : ''}><b>−{ob.cwiartki}/4</b><span>odpada</span></div>
           <div><b>{fmtUlamek(ob.wsp)}</b><span>współczynnik</span></div>
         </div>
         <p class="drobny">
-          Współczynnik = ({ob.robocze} − {ob.wolne}) / {ob.robocze} = {fmtUlamek(ob.wsp)} ({Math.round(ob.wsp * 1000) / 10}%).
-          {ob.wolne ? ` Urlop ${ob.wgTypu.urlop}, L4 ${ob.wgTypu.l4}, inne ${ob.wgTypu.inne}.` : ''} Weekendy i święta ustawowe nie są liczone.
+          Za każde pełne {DNI_NA_CWIARTKE} dni roboczych urlopu / L4 odpada 1/4 norm i kontroli obiektów: {ob.absencja} dni → {ob.cwiartki} × 1/4 → współczynnik {fmtUlamek(ob.wsp)}.
+          {ob.cwiartki < 4 && ob.absencja > 0 ? ` Do kolejnej 1/4 brakuje ${ob.doNastepnej} dni.` : ''}
+          {ob.wgTypu.inne ? ` Inne wolne (${ob.wgTypu.inne} dni) nie zmniejsza norm – tylko wyłącza dni z planu i tempa.` : ''} Weekendy i święta ustawowe nie są liczone.
         </p>
       </div>
 
@@ -229,53 +242,66 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
 
       <div class="karta">
         <div class="rzad miedzy" style={{ margin: 0 }}>
-          <h3>Cele kontroli normowych</h3>
+          <h3>Normy kontroli</h3>
           <b class={c.korekta ? 'zolty' : ''}>{c.celSuma}{c.korekta ? ` z ${c.bazaSuma}` : ''}</b>
         </div>
+        <p class="drobny">{c.bazaSuma} × {fmtUlamek(c.wsp)} = {fmtUlamek(c.dokladnieSuma)} → {c.tryb === 'dol' ? 'w dół' : 'matematycznie'}: <b>{c.celSuma}</b>{c.redukcja ? `, czyli o ${c.redukcja} ${c.redukcja === 1 ? 'kontrolę' : 'kontrole'} mniej` : ''}.</p>
         <div class="filtry">
-          <Chip aktywny={c.tryb === 'mat'} onClick={() => ustawTryb('mat')}>Zaokrąglaj matematycznie</Chip>
           <Chip aktywny={c.tryb === 'dol'} onClick={() => ustawTryb('dol')}>Zaokrąglaj w dół</Chip>
+          <Chip aktywny={c.tryb === 'mat'} onClick={() => ustawTryb('mat')}>Matematycznie</Chip>
         </div>
+        {c.redukcja > 0 && <p><b>Wybierz, które odpuszczasz</b>{c.doWyboru ? <span class="zolty"> – do wskazania: {c.doWyboru}</span> : <span class="ok"> ✓</span>}</p>}
         <div class="tabela-owijka" style={{ border: 0 }}>
           <table>
-            <thead><tr><th>Norma</th><th class="liczba">Baza</th><th class="liczba">× wsp.</th><th class="liczba">Cel</th><th class="liczba">Jest</th></tr></thead>
+            <thead><tr><th>Norma</th><th class="liczba">Baza</th><th class="liczba">× wsp.</th>{c.redukcja > 0 && <th class="liczba">Odpuść</th>}<th class="liczba">Cel</th><th class="liczba">Jest</th></tr></thead>
             <tbody>
-              {c.normy.map((n) => {
-                const s = stanNormy(n.id);
-                return (
-                  <tr>
-                    <td>{NORMA[n.id].nazwa}{n.odpuszczona ? <span class="drobny"> · odpuszczona</span> : ''}</td>
-                    <td class="liczba">{n.baza}</td>
-                    <td class="liczba">{fmtUlamek(n.dokladnie)}</td>
-                    <td class="liczba"><b>{n.baza === 1 && !n.odpuszczona ? '1*' : n.cel}</b></td>
-                    <td class="liczba">{s?.wykonano ?? 0}</td>
-                  </tr>
-                );
-              })}
-              <tr><td><b>Razem</b></td><td class="liczba"><b>{c.bazaSuma}</b></td><td class="liczba"><b>{fmtUlamek(c.dokladnieSuma)}</b></td><td class="liczba"><b>{c.celSuma}</b></td><td class="liczba"><b>{m.wynik.podsumowanie.normyWykonane}</b></td></tr>
+              {c.normy.map((n) => (
+                <tr>
+                  <td>{NORMA[n.id].nazwa}</td>
+                  <td class="liczba">{n.baza}</td>
+                  <td class="liczba">{fmtUlamek(n.dokladnie)}</td>
+                  {c.redukcja > 0 && (
+                    <td class="liczba">
+                      <span class="licznik">
+                        <button disabled={!n.odpuszczone} onClick={() => odpusc(n.id, -1)} aria-label="mniej">−</button>
+                        <b>{n.odpuszczone}</b>
+                        <button disabled={n.odpuszczone >= n.baza || c.doWyboru <= 0} onClick={() => odpusc(n.id, 1)} aria-label="więcej">+</button>
+                      </span>
+                    </td>
+                  )}
+                  <td class="liczba"><b>{n.cel}</b></td>
+                  <td class="liczba">{stanNormy(n.id)?.wykonano ?? 0}</td>
+                </tr>
+              ))}
+              <tr><td><b>Razem</b></td><td class="liczba"><b>{c.bazaSuma}</b></td><td class="liczba"><b>{fmtUlamek(c.dokladnieSuma)}</b></td>{c.redukcja > 0 && <td class="liczba"><b>{c.wybrano}/{c.redukcja}</b></td>}<td class="liczba"><b>{c.celSuma}</b></td><td class="liczba"><b>{m.wynik.podsumowanie.normyWykonane}</b></td></tr>
             </tbody>
           </table>
         </div>
-        <p class="drobny">
-          Normy o bazie 2 – cel = {c.tryb === 'dol' ? 'w dół' : 'matematycznie'}(baza × {fmtUlamek(c.wsp)}). * Normy o bazie 1 liczone wspólną pulą:
-          {' '}{c.pula.baza} × {fmtUlamek(c.wsp)} = {fmtUlamek(c.pula.dokladnie)} → cel puli <b>{c.pula.cel}</b>.
-        </p>
-        {c.pula.redukcja > 0 ? (
-          <div class="formularz">
-            <p><b>O {c.pula.redukcja} {c.pula.redukcja === 1 ? 'kontrolę' : 'kontrole'} mniej w tym miesiącu – wybierz, które odpuszczasz</b>{c.pula.doWyboru ? <span class="zolty"> (do wskazania: {c.pula.doWyboru})</span> : <span class="ok"> ✓</span>}</p>
-            {c.pula.normy.map((id) => {
-              const s = stanNormy(id);
-              const zaz = c.pula.odpuszczone.includes(id);
+        {c.doWyboru > 0 && <p class="drobny">Dopóki nie wskażesz wszystkich, licznik łączny używa celu {c.celSuma}, a plan tygodnia podpowiada pełne normy.</p>}
+      </div>
+
+      <div class="karta">
+        <div class="rzad miedzy" style={{ margin: 0 }}>
+          <h3>Kontrole obiektów</h3>
+          <b class={co.redukcja ? 'zolty' : ''}>{co.cel}{co.redukcja ? ` z ${co.razem}` : ''}</b>
+        </div>
+        <p class="drobny">{co.razem} obiektów × {fmtUlamek(c.wsp)} = {fmtUlamek(co.dokladnie)} → <b>{co.cel}</b>{co.redukcja ? `, czyli o ${co.redukcja} ${co.redukcja === 1 ? 'obiekt' : 'obiektów'} mniej` : ''}. Ta sama zasada i to samo zaokrąglenie co przy normach.</p>
+        {co.redukcja > 0 && (
+          <>
+            <p><b>Wybierz obiekty, które odpuszczasz w tym miesiącu</b>{co.doWyboru ? <span class="zolty"> – do wskazania: {co.doWyboru}</span> : <span class="ok"> ✓</span>}</p>
+            {[...m.wynik.obiekty].sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl')).map((o) => {
+              const zaz = co.odpuszczone.includes(o.idRof);
+              const odw = (o.ostatniaWizyta ?? '').startsWith(m.okres);
               return (
                 <label class="wybor">
-                  <input type="checkbox" checked={zaz} onChange={(e) => odpusc(id, (e.target as HTMLInputElement).checked)} />
-                  {NORMA[id].nazwa}{(s?.wykonano ?? 0) > 0 ? <span class="drobny"> · już wykonana</span> : ''}
+                  <input type="checkbox" checked={zaz} disabled={!zaz && co.doWyboru <= 0} onChange={(e) => odpuscObiekt(o.idRof, (e.target as HTMLInputElement).checked)} />
+                  {o.nazwa}<span class="drobny"> · {o.trasa}{odw ? ' · już odwiedzony' : ''}</span>
                 </label>
               );
             })}
-            <p class="drobny">Dopóki nie wskażesz, licznik łączny używa celu puli, a plan tygodnia nadal podpowiada wszystkie normy „1”.</p>
-          </div>
-        ) : ob.wolne ? <p class="drobny ok">Pula norm „1” bez redukcji przy tym współczynniku i zaokrągleniu.</p> : null}
+            <p class="drobny">Odpuszczone obiekty znikają z planu tygodnia i spadają na koniec w „Gdzie jechać”.</p>
+          </>
+        )}
       </div>
       <KartaTempa m={m} nieodwiedzone={m.wynik.obiekty.filter((o) => !o.ostatniaWizyta || (o.cykl !== 'dwumiesieczny' && !o.ostatniaWizyta.startsWith(m.okres))).length} />
     </>

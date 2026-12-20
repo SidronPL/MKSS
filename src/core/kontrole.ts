@@ -104,7 +104,8 @@ export interface DaneKontroli {
   znaczniki: Record<string, ZnacznikMies>; // `${idRof}:${pozycja}`
   decyzje: Record<string, DecyzjaKontroli>;
   notatki: Record<string, NotatkaObiektu>; // idRof → notatki arkusza miesięcznego
-  odpuszczone?: NormaId[]; // normy o bazie 1 odpuszczone w tym miesiącu z powodu moich nieobecności
+  odpuszczone?: Partial<Record<NormaId, number>> | NormaId[]; // kontrole normowe odpuszczone z powodu urlopu / L4 (NormaId → ile)
+  odpuszczoneObiekty?: number[]; // obiekty (idRof) odpuszczone w tym miesiącu z powodu urlopu / L4
 }
 
 export interface NotatkaObiektu {

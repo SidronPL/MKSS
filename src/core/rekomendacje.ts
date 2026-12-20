@@ -30,6 +30,7 @@ export interface Rekomendacja {
   brakiChecklisty: string[];
   naMiejscu: string[]; // sprawy i logistyka do załatwienia na obiekcie
   wymagaWizyty: boolean;
+  odpuszczony: boolean; // odpuszczony w tym miesiącu z powodu urlopu / L4
 }
 
 export interface WejscieRekomendacji {
@@ -39,18 +40,20 @@ export interface WejscieRekomendacji {
   sprawy: Sprawa[];
   magazyn: Magazyn;
   dzis: string; // RRRR-MM-DD
+  odpuszczone?: number[]; // idRof odpuszczone z powodu urlopu / L4
 }
 
 const dniMiedzy = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
-export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis }: WejscieRekomendacji): Rekomendacja[] {
+export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis, odpuszczone = [] }: WejscieRekomendacji): Rekomendacja[] {
   const okres = wynik.okres;
   return wynik.obiekty.map((o) => {
     const so = stat.obiekty.find((x) => x.kat === 'moj' && x.idRof === o.idRof);
     const wizytyMies = so?.wizyty ?? 0;
     const odwiedzonyWMies = wizytyMies > 0 || (o.ostatniaWizyta ?? '').startsWith(okres);
     // ostatniaWizyta obejmuje ten i poprzedni miesiąc; brak = brak wizyty w obu
-    const wymagaWizyty = o.cykl === 'dwumiesieczny' ? !o.ostatniaWizyta : !odwiedzonyWMies;
+    const odpuszczony = odpuszczone.includes(o.idRof);
+    const wymagaWizyty = !odpuszczony && (o.cykl === 'dwumiesieczny' ? !o.ostatniaWizyta : !odwiedzonyWMies);
     const dniOd = o.ostatniaWizyta ? Math.max(0, dniMiedzy(o.ostatniaWizyta, dzis)) : undefined;
 
     const cfgOb = cfg.obiekty.find((x) => x.idRof === o.idRof);
@@ -66,6 +69,7 @@ export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis }: Wejsci
     ];
 
     const powody: string[] = [];
+    if (odpuszczony) powody.push('odpuszczony w tym miesiącu (urlop / L4)');
     if (wymagaWizyty) powody.push(o.cykl === 'dwumiesieczny' ? 'brak wizyty w tym i poprzednim miesiącu (cykl 2-mies.)' : 'nieodwiedzony w tym miesiącu');
     if (brakGodzin !== undefined) powody.push(`brakuje ${fmtH(brakGodzin)} h do normy ${cfgOb!.minGodzin} h (jest ${fmtH(godz)} h wg ERPS)`);
     if (naMiejscu.length) powody.push(`na miejscu: ${naMiejscu.slice(0, 2).join('; ')}${naMiejscu.length > 2 ? ` (+${naMiejscu.length - 2})` : ''}`);
@@ -75,6 +79,7 @@ export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis }: Wejsci
     const priorytet: Priorytet = wymagaWizyty ? 1 : brakGodzin !== undefined ? 3 : brakiChecklisty.length || naMiejscu.length ? 4 : 2;
     // w obrębie priorytetu: mniej wizyt i dłużej od ostatniej → wyżej; dodatkowe powody podbijają
     const wynikPkt =
+      (odpuszczony ? -20000 : 0) +
       (wymagaWizyty ? 10000 : 0) +
       (brakGodzin !== undefined ? 3000 + brakGodzin * 50 : 0) +
       (brakiChecklisty.length + naMiejscu.length) * 400 +
@@ -83,13 +88,13 @@ export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis }: Wejsci
 
     return {
       idRof: o.idRof, nazwa: o.nazwa, trasa: o.trasa || 'Osobno', cykl: o.cykl, priorytet, wynik: wynikPkt,
-      powod: (wymagaWizyty && powody.length > 1 ? powody.slice(1) : powody).slice(0, 2).join(' · '), powody, wizytyMies, ostatniaWizyta: o.ostatniaWizyta, dniOd, brakGodzin, brakiChecklisty, naMiejscu, wymagaWizyty,
+      powod: (wymagaWizyty && powody.length > 1 ? powody.slice(1) : powody).slice(0, 2).join(' · '), powody, wizytyMies, ostatniaWizyta: o.ostatniaWizyta, dniOd, brakGodzin, brakiChecklisty, naMiejscu, wymagaWizyty, odpuszczony,
     };
   }).sort((a, b) => b.wynik - a.wynik || a.nazwa.localeCompare(b.nazwa, 'pl'));
 }
 
 /** Czy obiekt ma realny powód wizyty (poza samym porządkiem „mało wizyt”). */
-export const maPowod = (r: Rekomendacja) => r.wymagaWizyty || r.brakGodzin !== undefined || r.brakiChecklisty.length > 0 || r.naMiejscu.length > 0;
+export const maPowod = (r: Rekomendacja) => !r.odpuszczony && (r.wymagaWizyty || r.brakGodzin !== undefined || r.brakiChecklisty.length > 0 || r.naMiejscu.length > 0);
 
 export interface GrupaTrasy {
   trasa: string;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { celeMiesiaca, dniRobocze, najblizszyDzienPracy, obecnosc, tempo, type Nieobecnosc } from '../src/core/nieobecnosci';
+import { celeMiesiaca, celeObiektow, dniRobocze, najblizszyDzienPracy, obecnosc, tempo, type Nieobecnosc } from '../src/core/nieobecnosci';
 import { planTygodnia, przelicz, pusteDane, type ObiektKontroli, type WynikKontroli } from '../src/core/kontrole';
 import { maPowod, poDrodze, rekomendacje, wgTras } from '../src/core/rekomendacje';
 import { DEFAULT_CONFIG, type Config } from '../src/core/types';
@@ -15,39 +15,49 @@ describe('Dni robocze i współczynnik', () => {
     expect(dniRobocze('2026-04')).not.toContain('2026-04-06');
     expect(dniRobocze('2026-04')).toHaveLength(21);
   });
-  it('urlop przez weekend liczy tylko dni robocze', () => {
-    const o = obecnosc([urlop('2026-12-11', '2026-12-15'), urlop('2026-12-21', '2026-12-21', 'l4')], '2026-12');
-    expect([o.robocze, o.wolne, o.wgTypu.urlop, o.wgTypu.l4]).toEqual([21, 4, 3, 1]);
-    expect(o.wsp).toBeCloseTo(17 / 21);
+  it('za każde pełne 5 dni roboczych urlopu / L4 odpada 1/4', () => {
+    const o4 = obecnosc([urlop('2026-12-11', '2026-12-15'), urlop('2026-12-21', '2026-12-21', 'l4')], '2026-12');
+    expect([o4.absencja, o4.cwiartki, o4.wsp, o4.doNastepnej]).toEqual([4, 0, 1, 1]); // 11–15.12 = pt, pn, wt (weekend nie liczy się)
+    expect(obecnosc([urlop('2026-12-14', '2026-12-18')], '2026-12').wsp).toBe(0.75);
+    expect(obecnosc([urlop('2026-12-07', '2026-12-11'), urlop('2026-12-14', '2026-12-16', 'l4'), urlop('2026-12-17', '2026-12-18', 'l4')], '2026-12').wsp).toBe(0.5);
+    expect(obecnosc([urlop('2026-12-01', '2026-12-31')], '2026-12')).toMatchObject({ cwiartki: 4, wsp: 0, doNastepnej: 0 });
+  });
+  it('„Inne wolne” nie zmniejsza norm', () => {
+    const o = obecnosc([urlop('2026-12-14', '2026-12-18', 'inne')], '2026-12');
+    expect([o.wolne, o.absencja, o.wsp]).toEqual([5, 0, 1]);
   });
   it('urlop z poprzedniego miesiąca nie wpływa', () => {
     expect(obecnosc([urlop('2026-11-20', '2026-11-30')], '2026-12').wsp).toBe(1);
   });
 });
 
-describe('Cele norm po odliczeniu', () => {
+describe('Cele norm i obiektów po odliczeniu', () => {
   const cfg = DEFAULT_CONFIG as Config;
   it('bez nieobecności = baza 9', () => {
-    const c = celeMiesiaca(cfg, 1, 'mat');
-    expect([c.bazaSuma, c.celSuma, c.korekta, c.pula.baza, c.pula.redukcja]).toEqual([9, 9, false, 5, 0]);
+    const c = celeMiesiaca(cfg, 1, 'dol');
+    expect([c.bazaSuma, c.celSuma, c.korekta, c.redukcja]).toEqual([9, 9, false, 0]);
   });
-  it('wsp 16/21: matematycznie 8, w dół 5', () => {
-    const w = 16 / 21;
-    const m = celeMiesiaca(cfg, w, 'mat');
-    expect(m.celSuma).toBe(8);
-    expect(m.pula).toMatchObject({ cel: 4, redukcja: 1 });
-    expect(m.dokladnieSuma).toBeCloseTo(9 * w);
-    const d = celeMiesiaca(cfg, w, 'dol');
-    expect(d.celSuma).toBe(5); // rotacja 1, prowokacja 1, pula 3
-    expect(d.pula.redukcja).toBe(2);
+  it('1/4 mniej: 9 → 6 (w dół, o 3 mniej), 7 matematycznie', () => {
+    const d = celeMiesiaca(cfg, 0.75, 'dol');
+    expect([d.celSuma, d.redukcja, d.doWyboru]).toEqual([6, 3, 3]);
+    expect(d.dokladnieSuma).toBeCloseTo(6.75);
+    expect(celeMiesiaca(cfg, 0.75, 'mat').celSuma).toBe(7);
   });
-  it('odpuszczone ograniczone do redukcji i liczone w licznik', () => {
-    const c = celeMiesiaca(cfg, 16 / 21, 'mat', ['drugaZmiana', 'obserwacja']);
-    expect(c.pula.odpuszczone).toEqual(['drugaZmiana']);
-    expect(c.pula.doWyboru).toBe(0);
+  it('wybór odpuszczeń ograniczony do redukcji, po sztukach w normie', () => {
+    const c = celeMiesiaca(cfg, 0.75, 'dol', { rotacja: 2, obserwacja: 1, popoWlasna: 1 });
+    expect(c.normy.find((n) => n.id === 'rotacja')).toMatchObject({ odpuszczone: 2, cel: 0 });
+    expect(c.normy.find((n) => n.id === 'popoWlasna')).toMatchObject({ odpuszczone: 0, cel: 1 });
+    expect([c.wybrano, c.doWyboru]).toEqual([3, 0]);
+    expect(celeMiesiaca(cfg, 0.75, 'dol', ['drugaZmiana']).normy.find((n) => n.id === 'drugaZmiana')?.cel).toBe(0); // stary zapis
     const w = przelicz(pusteDane('2026-12'), cfg, undefined, undefined, { cele: Object.fromEntries(c.normy.map((n) => [n.id, n.cel])), celSuma: c.celSuma });
-    expect(w.podsumowanie.normyCel).toBe(8);
-    expect(w.normy.find((n) => n.norma.id === 'drugaZmiana')).toMatchObject({ cel: 0, celBazowy: 1, brakuje: 0 });
+    expect(w.podsumowanie.normyCel).toBe(6);
+    expect(w.normy.find((n) => n.norma.id === 'rotacja')).toMatchObject({ cel: 0, celBazowy: 2, brakuje: 0 });
+  });
+  it('obiekty: 25 × 3/4 = 18,75 → 18 (w dół), odpuszczenia maks. 7', () => {
+    const ids = Array.from({ length: 25 }, (_, i) => i + 1);
+    const c = celeObiektow(ids, 0.75, 'dol', [1, 2, 99]);
+    expect([c.cel, c.redukcja, c.odpuszczone, c.doWyboru]).toEqual([18, 7, [1, 2], 5]);
+    expect(celeObiektow(ids, 1, 'dol').redukcja).toBe(0);
   });
   it('tempo pomija dni wolne', () => {
     const t = tempo([urlop('2026-12-28', '2026-12-29')], '2026-12', '2026-12-28', 4, 2);
@@ -82,6 +92,11 @@ describe('Gdzie jechać', () => {
     expect(lista[1].brakGodzin).toBe(11);
     expect(lista.find((r) => r.idRof === 4)?.wymagaWizyty).toBe(false); // 2-mies., wizyta w listopadzie
     expect(lista.find((r) => r.idRof === 1)?.powod).toContain('odebrać klucze');
+  });
+  it('obiekt odpuszczony (urlop / L4) spada na koniec i nie wymaga wizyty', () => {
+    const l = rekomendacje({ wynik, stat, cfg, sprawy: [], magazyn: { logistyka: [], mundury: [] }, dzis: '2026-12-20', odpuszczone: [2] });
+    expect(l[l.length - 1]).toMatchObject({ idRof: 2, odpuszczony: true, wymagaWizyty: false });
+    expect(maPowod(l[l.length - 1])).toBe(false);
   });
   it('po drodze i grupy tras', () => {
     const r2 = lista.find((r) => r.idRof === 2)!;

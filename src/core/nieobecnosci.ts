@@ -68,13 +68,20 @@ export function wolneRobocze(lista: Nieobecnosc[], okres: string): Map<string, T
   return m;
 }
 
+/** Zasada redukcji: za każde pełne 5 dni roboczych urlopu / L4 odpada 1/4 obowiązków (norm i kontroli obiektów). */
+export const DNI_NA_CWIARTKE = 5;
+export const TYPY_REDUKUJACE: TypNieobecnosci[] = ['urlop', 'l4'];
+
 export interface Obecnosc {
   okres: string;
   robocze: number;
-  wolne: number; // robocze dni objęte nieobecnością
+  wolne: number; // wszystkie robocze dni objęte nieobecnością (wyłączone z planu i tempa)
   wgTypu: Record<TypNieobecnosci, number>;
   obecne: number;
-  wsp: number; // (robocze - wolne) / robocze
+  absencja: number; // robocze dni urlopu + L4 (podstawa redukcji)
+  cwiartki: number; // pełne bloki po 5 dni
+  doNastepnej: number; // ile dni absencji brakuje do kolejnej 1/4 (0 = redukcja już 100%)
+  wsp: number; // 1 − 1/4 × ćwiartki (min. 0)
 }
 
 export function obecnosc(lista: Nieobecnosc[], okres: string): Obecnosc {
@@ -82,7 +89,12 @@ export function obecnosc(lista: Nieobecnosc[], okres: string): Obecnosc {
   const w = wolneRobocze(lista, okres);
   const wgTypu: Record<TypNieobecnosci, number> = { urlop: 0, l4: 0, inne: 0 };
   for (const t of w.values()) wgTypu[t]++;
-  return { okres, robocze: r.length, wolne: w.size, wgTypu, obecne: r.length - w.size, wsp: r.length ? (r.length - w.size) / r.length : 1 };
+  const absencja = TYPY_REDUKUJACE.reduce((s, t) => s + wgTypu[t], 0);
+  const cwiartki = Math.min(4, Math.floor(absencja / DNI_NA_CWIARTKE));
+  return {
+    okres, robocze: r.length, wolne: w.size, wgTypu, obecne: r.length - w.size,
+    absencja, cwiartki, doNastepnej: cwiartki >= 4 ? 0 : DNI_NA_CWIARTKE - (absencja % DNI_NA_CWIARTKE), wsp: 1 - cwiartki / 4,
+  };
 }
 
 export function zaokraglij(x: number, tryb: Zaokraglenie): number {
@@ -90,66 +102,76 @@ export function zaokraglij(x: number, tryb: Zaokraglenie): number {
   return tryb === 'dol' ? Math.floor(x + e) : Math.round(x + e);
 }
 
+/** Zapis odpuszczeń: NormaId → liczba odpuszczonych kontroli (stary zapis: lista norm = po 1). */
+export type Odpuszczenia = Partial<Record<NormaId, number>>;
+export function normujOdpuszczenia(o: Odpuszczenia | NormaId[] | undefined): Odpuszczenia {
+  if (!o) return {};
+  if (Array.isArray(o)) return Object.fromEntries(o.map((id) => [id, 1]));
+  return o;
+}
+
 export interface CelNormy {
   id: NormaId;
   baza: number;
-  dokladnie: number; // baza × współczynnik
-  cel: number; // dla norm o bazie 1: 1 albo 0 (odpuszczona) – redukcja liczona z puli
-  odpuszczona: boolean;
-}
-
-export interface PulaJedynek {
-  normy: NormaId[]; // normy o bazie 1
-  baza: number;
-  dokladnie: number;
-  cel: number;
-  redukcja: number; // ile kontroli mniej
-  odpuszczone: NormaId[]; // wybrane (tylko w liczbie ≤ redukcji)
-  doWyboru: number; // ile jeszcze trzeba wskazać
+  dokladnie: number; // baza × współczynnik (informacyjnie)
+  odpuszczone: number; // ile kontroli tej normy wskazano do odpuszczenia
+  cel: number; // baza − odpuszczone
 }
 
 export interface CeleMiesiaca {
   wsp: number;
   tryb: Zaokraglenie;
   normy: CelNormy[];
-  pula: PulaJedynek;
   bazaSuma: number;
   dokladnieSuma: number;
-  celSuma: number;
-  korekta: boolean; // czy cokolwiek się zmieniło względem bazy
+  celSuma: number; // zaokrąglenie(bazaSuma × wsp)
+  redukcja: number; // bazaSuma − celSuma: o tyle kontroli mniej
+  wybrano: number;
+  doWyboru: number; // ile jeszcze wskazać
+  korekta: boolean;
 }
 
 /**
- * Cele norm po odliczeniu nieobecności.
- * - baza > 1: cel = zaokrąglenie(baza × wsp),
- * - baza = 1: wspólna pula; cel puli = zaokrąglenie(liczba jedynek × wsp), redukcję wskazujesz sam („odpuszczone”).
+ * Cele norm po odliczeniu nieobecności: łącznie zaokrąglenie(suma norm × wsp), np. 9 × 3/4 = 6,75 → 6 (w dół).
+ * Które kontrole odpadają – wskazujesz sam (po sztukach w ramach normy).
  */
-export function celeMiesiaca(cfg: Config, wsp: number, tryb: Zaokraglenie, odpuszczone: NormaId[] = []): CeleMiesiaca {
+export function celeMiesiaca(cfg: Config, wsp: number, tryb: Zaokraglenie, odpuszczone: Odpuszczenia | NormaId[] = {}): CeleMiesiaca {
+  const odp = normujOdpuszczenia(odpuszczone);
   const bazowe = NORMY.map((n) => ({ id: n.id, baza: celNormy(cfg, n.id) })).filter((x) => x.baza > 0);
-  const jedynki = bazowe.filter((x) => x.baza === 1).map((x) => x.id);
-  const dokladniePuli = jedynki.length * wsp;
-  const celPuli = Math.min(jedynki.length, zaokraglij(dokladniePuli, tryb));
-  const redukcja = jedynki.length - celPuli;
-  const odp = odpuszczone.filter((id) => jedynki.includes(id)).slice(0, redukcja);
-  const normy: CelNormy[] = bazowe.map(({ id, baza }) => {
-    if (baza === 1) {
-      const o = odp.includes(id);
-      return { id, baza, dokladnie: wsp, cel: o ? 0 : 1, odpuszczona: o };
-    }
-    return { id, baza, dokladnie: baza * wsp, cel: Math.min(baza, zaokraglij(baza * wsp, tryb)), odpuszczona: false };
-  });
   const bazaSuma = bazowe.reduce((s, x) => s + x.baza, 0);
-  const celSuma = normy.filter((x) => x.baza > 1).reduce((s, x) => s + x.cel, 0) + celPuli;
-  return {
-    wsp, tryb, normy,
-    pula: { normy: jedynki, baza: jedynki.length, dokladnie: dokladniePuli, cel: celPuli, redukcja, odpuszczone: odp, doWyboru: redukcja - odp.length },
-    bazaSuma, dokladnieSuma: bazaSuma * wsp, celSuma, korekta: celSuma !== bazaSuma,
-  };
+  const celSuma = Math.min(bazaSuma, zaokraglij(bazaSuma * wsp, tryb));
+  const redukcja = bazaSuma - celSuma;
+  let pozostalo = redukcja;
+  const normy: CelNormy[] = bazowe.map(({ id, baza }) => {
+    const o = Math.max(0, Math.min(baza, odp[id] ?? 0, pozostalo));
+    pozostalo -= o;
+    return { id, baza, dokladnie: baza * wsp, odpuszczone: o, cel: baza - o };
+  });
+  const wybrano = redukcja - pozostalo;
+  return { wsp, tryb, normy, bazaSuma, dokladnieSuma: bazaSuma * wsp, celSuma, redukcja, wybrano, doWyboru: redukcja - wybrano, korekta: celSuma !== bazaSuma };
 }
 
 /** Cele do przeliczenia licznika (NormaId → cel) – tylko normy z bazą > 0. */
 export function mapaCelow(c: CeleMiesiaca): Partial<Record<NormaId, number>> {
   return Object.fromEntries(c.normy.map((n) => [n.id, n.cel]));
+}
+
+export interface CeleObiektow {
+  razem: number; // obiekty z arkuszem miesięcznym
+  dokladnie: number;
+  cel: number;
+  redukcja: number;
+  odpuszczone: number[]; // idRof, maks. tyle, ile redukcja
+  doWyboru: number;
+}
+
+/** Kontrole obiektów – ta sama zasada: cel = zaokrąglenie(liczba obiektów × wsp); które odpadają – wskazujesz sam. */
+export function celeObiektow(idRofs: number[], wsp: number, tryb: Zaokraglenie, odpuszczone: number[] = []): CeleObiektow {
+  const razem = idRofs.length;
+  const cel = Math.min(razem, zaokraglij(razem * wsp, tryb));
+  const redukcja = razem - cel;
+  const odp = [...new Set(odpuszczone)].filter((id) => idRofs.includes(id)).slice(0, redukcja);
+  return { razem, dokladnie: razem * wsp, cel, redukcja, odpuszczone: odp, doWyboru: redukcja - odp.length };
 }
 
 export interface Tempo {

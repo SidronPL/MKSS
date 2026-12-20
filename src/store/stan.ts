@@ -13,7 +13,7 @@ import * as db from './db';
 import * as XLSX from 'xlsx';
 import { czyErps, czytajErps, kluczWiersza } from '../core/erps';
 import { przelicz as przeliczKontrole, pusteDane, czyTypNormy, type DaneKontroli, type NotatkaObiektu, type WpisReczny, type WynikKontroli, type ZnacznikMies } from '../core/kontrole';
-import { celeMiesiaca, mapaCelow, obecnosc, type CeleMiesiaca, type Nieobecnosc, type Obecnosc } from '../core/nieobecnosci';
+import { celeMiesiaca, celeObiektow, mapaCelow, obecnosc, type CeleMiesiaca, type CeleObiektow, type Nieobecnosc, type Obecnosc } from '../core/nieobecnosci';
 
 export interface ImportRof {
   okres: string;
@@ -287,6 +287,7 @@ export interface MiesiacKontroli {
   nieobecnosci: Nieobecnosc[];
   obecnosc: Obecnosc;
   cele: CeleMiesiaca;
+  celeObiektow: CeleObiektow;
 }
 
 export async function wczytajNieobecnosci(): Promise<Nieobecnosc[]> {
@@ -305,10 +306,12 @@ export async function przeliczKontroleMiesiaca(okres: string): Promise<MiesiacKo
   const poprzedni = pop ? { ...pusteDane(okresPoprzedni(okres)), ...pop } : undefined;
   const nieobecnosci = await wczytajNieobecnosci();
   const ob = obecnosc(nieobecnosci, okres);
-  const cele = celeMiesiaca(config, ob.wsp, config.zaokraglenieNorm ?? 'mat', dane.odpuszczone ?? []);
+  const tryb = config.zaokraglenieNorm ?? 'dol';
+  const cele = celeMiesiaca(config, ob.wsp, tryb, dane.odpuszczone ?? {});
+  const celeOb = celeObiektow(config.obiekty.filter((o) => o.kontroleMiesieczne).map((o) => o.idRof), ob.wsp, tryb, dane.odpuszczoneObiekty ?? []);
   return {
-    okres, dane, config, poprzedni, nieobecnosci, obecnosc: ob, cele,
-    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, ob.wolne ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}),
+    okres, dane, config, poprzedni, nieobecnosci, obecnosc: ob, cele, celeObiektow: celeOb,
+    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, cele.korekta ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}),
   };
 }
 

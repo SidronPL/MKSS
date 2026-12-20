@@ -148,7 +148,7 @@ function Normy({ ctx, m, odswiez, otworzNieobecnosci }: { ctx: Ctx; m: MiesiacKo
       {m.cele.korekta && (
         <div class="karta ostrzezenie">
           <b>Cele po odliczeniu nieobecności: {m.wynik.podsumowanie.normyCel} z {m.cele.bazaSuma}</b>
-          <p class="drobny">Współczynnik obecności {Math.round(m.obecnosc.wsp * 1000) / 10}% ({m.obecnosc.obecne}/{m.obecnosc.robocze} dni roboczych).{m.cele.pula.doWyboru ? ` Wskaż jeszcze ${m.cele.pula.doWyboru} z norm „1” do odpuszczenia.` : ''}</p>
+          <p class="drobny">Urlop + L4: {m.obecnosc.absencja} dni roboczych → odpada {m.obecnosc.cwiartki}/4 (współczynnik {m.obecnosc.wsp.toLocaleString('pl-PL')}).{m.cele.doWyboru ? ` Wskaż jeszcze ${m.cele.doWyboru} ${m.cele.doWyboru === 1 ? 'kontrolę' : 'kontrole'} do odpuszczenia.` : ''}{m.celeObiektow.doWyboru ? ` Obiekty do odpuszczenia: ${m.celeObiektow.doWyboru}.` : ''}</p>
           <button class="przycisk maly" onClick={otworzNieobecnosci}>Szczegóły i wybór</button>
         </div>
       )}
@@ -494,7 +494,8 @@ function Plan({ ctx, m, sp }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx }) {
     const n = nieobecnoscDnia(m.nieobecnosci, ds);
     if (n) wolne.set(ds, TYP_NIEOBECNOSCI[n.typ].nazwa);
   }
-  const p = planTygodnia(m.wynik, start, wolne);
+  const odpOb = new Set(m.celeObiektow.odpuszczone);
+  const p = planTygodnia({ ...m.wynik, obiekty: m.wynik.obiekty.filter((o) => !odpOb.has(o.idRof)) }, start, wolne);
   const tekst = tekstPlanu(p);
   const wyd = wydarzeniaPlanu(p, sp.lista, sp.nazwa, dzisiaj());
   return (

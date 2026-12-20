@@ -104,7 +104,7 @@ export interface Config {
   drugiKierownik?: string; // etykieta, np. inicjał i nazwisko – tylko w danych, nie w kodzie
   aliasyErps: Record<string, AliasErps>; // klucz: znormalizowana nazwa z ERPS
   normy: Record<string, number>; // cele miesięczne; brak wpisu = wartość domyślna
-  zaokraglenieNorm?: 'dol' | 'mat'; // przeliczenie celów po nieobecnościach: w dół albo matematycznie (domyślnie)
+  zaokraglenieNorm?: 'dol' | 'mat'; // przeliczenie celów po nieobecnościach: w dół (domyślnie) albo matematycznie
 }
 
 export const DEFAULT_CONFIG: Config = {

@@ -184,3 +184,5 @@ tr.wybrany td { background: var(--tlo); font-weight: 600; }
 .karta.dzien.wolny { opacity: .75; border-style: dashed; }
 label.wybor { display: flex; gap: 10px; align-items: center; color: var(--tekst); font-size: 16px; min-height: 44px; }
 label.wybor input { width: 22px; height: 22px; margin: 0; padding: 0; flex: 0 0 auto; }
+.licznik { display: inline-flex; align-items: center; gap: 6px; }
+.licznik button { min-height: 32px; min-width: 32px; padding: 0; border-radius: 8px; font-size: 18px; }
