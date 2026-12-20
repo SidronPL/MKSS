@@ -16,6 +16,8 @@ export type KluczDanych =
   | `lista:${string}:${'STU-IZP' | 'ORZECZENI'}` // lista bazowa / wygenerowana na okres
   | 'kontroleOkresy' // miesiące z danymi kontroli
   | 'sprawy' // sprawy przypięte do obiektów (bez podziału na miesiące)
+  | 'notionObiekty' // karty obiektów z Notion (adres, instrukcja, teczka, stan kadrowy wg Notion)
+  | 'magazyn' // logistyka i zamówienia mundurowe
   | `kontrole:${string}` // ERPS + oznaczenia ręczne + decyzje kontroli danego miesiąca
   | `snapshot:${string}`; // skrót osób (obiekt główny, stawki) do porównań miesiąc do miesiąca
 
@@ -63,6 +65,33 @@ export async function odblokuj(pin: string): Promise<boolean> {
   } catch {
     return false;
   }
+}
+
+/**
+ * Zmiana PIN-u / hasła: odszyfrowanie wszystkich rekordów starym kluczem i zaszyfrowanie nowym (nowa sól).
+ * Wszystko w jednej transakcji – przy błędzie nic się nie zmienia.
+ */
+export async function zmienHaslo(stare: string, nowe: string): Promise<boolean> {
+  const d = await baza();
+  const m = (await d.get(META, 'meta')) as Meta | undefined;
+  if (!m) return false;
+  const kStary = await kluczZPinu(stare, m.sol);
+  try {
+    await odszyfruj(kStary, m.weryfikator);
+  } catch {
+    return false;
+  }
+  const sol = losowaSol();
+  const kNowy = await kluczZPinu(nowe, sol);
+  const rekordy: [IDBValidKey, Zaszyfrowane][] = [];
+  for (const k of await d.getAllKeys(MAGAZYN)) rekordy.push([k, await szyfruj(kNowy, await odszyfruj(kStary, (await d.get(MAGAZYN, k)) as Zaszyfrowane))]);
+  const nowaMeta: Meta = { ...m, sol, weryfikator: await szyfruj(kNowy, 'ok') };
+  const tx = d.transaction([MAGAZYN, META], 'readwrite');
+  for (const [k, v] of rekordy) await tx.objectStore(MAGAZYN).put(v, k);
+  await tx.objectStore(META).put(nowaMeta, 'meta');
+  await tx.done;
+  klucz = kNowy;
+  return true;
 }
 
 export function zablokuj(): void {

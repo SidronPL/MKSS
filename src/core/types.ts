@@ -64,6 +64,8 @@ export interface ObiektConfig {
   nazwaNotion?: string; // nazwa karty w Notion (np. "ALFA")
   kontroleMiesieczne?: boolean; // obiekt ma arkusz miesięczny: alkomat, spotkanie, test pilota, szkolenie
   cykl?: 'miesieczny' | 'dwumiesieczny';
+  idRofPolaczone?: number[]; // inne Id Rof tego samego harmonogramu łączonego (wg eksportu ROF)
+  minGodzin?: number; // minimalna liczba godzin w miesiącu – tylko gdy zapisana w Notion (Uwagi obiektu)
 }
 
 export interface ObiektObcy {
@@ -127,12 +129,41 @@ export interface PozycjaListy {
   typ: 'STU' | 'IZP' | 'ORZ';
 }
 
+export interface RozmiaryOsoby {
+  bluza?: string;
+  but?: number;
+  pas?: number; // cm
+  kolnierzyk?: number;
+  wzrost?: number; // cm
+}
+
 export interface NotionPracownik {
+  id?: string; // id strony Notion (do powiązań z logistyką i mundurami)
   nazwa: string; // jak w Notion: "Imię Nazwisko"
   auto: boolean;
   pomocnik: string; // '', 'Różne obiekty', 'Stały drugi obiekt'
   pomocnikObiekty: string;
   zwolniony: boolean;
   telefon: string;
-  obiektGlownyNotion: string;
+  obiektGlownyNotion: string; // nazwa obiektu z relacji „Obiekt główny” (albo tekst „wg ROF”, gdy relacji brak)
+  obiektGlownyIdRof?: number; // relacja „Obiekt główny” przełożona na Id Rof z konfiguracji
+  stanowisko?: string;
+  uwagi?: string;
+  rozmiary?: RozmiaryOsoby;
+}
+
+/** Karta obiektu z Notion (tylko odczyt). Stan kadrowy to liczby wpisane w Notion – nie liczone przez aplikację. */
+export interface NotionObiekt {
+  id: string;
+  nazwa: string;
+  idRof?: number;
+  adres?: string;
+  trasa?: string;
+  aktywny: boolean;
+  instrukcja: string[]; // „Instrukcja ochrony - status”
+  dataInstrukcji?: string;
+  teczka: boolean;
+  dziennikSzkolen: boolean;
+  uwagi?: string;
+  stanKadrowy: { pracownicy?: number; zlecenie?: number; orzeczeniEtat?: number; studenci?: number; kwalifikowani?: number; stanNa?: string };
 }

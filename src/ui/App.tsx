@@ -4,14 +4,19 @@ import * as stan from '../store/stan';
 import type { Miesiac } from '../store/stan';
 import { Alerty, Obiekty, Ludzie, Start, Wykazy, Wiecej } from './widoki';
 import { Kontrole } from './kontrole';
+import { Magazyn } from './magazyn';
 
-type Zakladka = 'kontrole' | 'start' | 'alerty' | 'obiekty' | 'ludzie' | 'wykazy' | 'wiecej';
+declare const __WERSJA__: string;
+export const WERSJA = typeof __WERSJA__ === 'string' ? __WERSJA__ : 'dev';
+
+export type Zakladka = 'kontrole' | 'start' | 'alerty' | 'obiekty' | 'ludzie' | 'magazyn' | 'wykazy' | 'wiecej';
 const ZAKLADKI: { id: Zakladka; etykieta: string; ikona: string }[] = [
   { id: 'kontrole', etykieta: 'Kontrole', ikona: '✓' },
   { id: 'start', etykieta: 'ROF', ikona: '⌂' },
   { id: 'alerty', etykieta: 'Alerty', ikona: '!' },
   { id: 'obiekty', etykieta: 'Obiekty', ikona: '▦' },
-  { id: 'ludzie', etykieta: 'Ludzie', ikona: '☺' },
+  { id: 'ludzie', etykieta: 'Kadra', ikona: '☺' },
+  { id: 'magazyn', etykieta: 'Magazyn', ikona: '📦' },
   { id: 'wykazy', etykieta: 'Wykazy', ikona: '≡' },
   { id: 'wiecej', etykieta: 'Więcej', ikona: '⋯' },
 ];
@@ -93,6 +98,7 @@ export function App() {
         {zakladka === 'alerty' && <Alerty {...ctx} />}
         {zakladka === 'obiekty' && <Obiekty {...ctx} />}
         {zakladka === 'ludzie' && <Ludzie {...ctx} />}
+        {zakladka === 'magazyn' && <Magazyn {...ctx} />}
         {zakladka === 'wykazy' && <Wykazy {...ctx} />}
         {zakladka === 'wiecej' && <Wiecej {...ctx} />}
       </main>
@@ -119,38 +125,65 @@ export type Ctx = {
   setOkres: (o: string) => void;
 };
 
+/** Rodzaj sekretu (tylko układ klawiatury) – zapamiętany w localStorage; sam PIN/hasło nigdzie nie jest zapisywany. */
+export type RodzajSekretu = 'pin' | 'haslo';
+export const rodzajSekretu = (): RodzajSekretu => (localStorage.getItem('war8-rodzaj-sekretu') === 'haslo' ? 'haslo' : 'pin');
+export const ustawRodzajSekretu = (r: RodzajSekretu) => localStorage.setItem('war8-rodzaj-sekretu', r);
+
+/** Zasady: PIN – same cyfry, min. 6; hasło – min. 10 znaków, w tym litera. */
+export function bladSekretu(s: string, r: RodzajSekretu): string {
+  if (r === 'pin') return /^\d{6,}$/.test(s) ? '' : 'PIN: same cyfry, co najmniej 6.';
+  if (s.length < 10) return 'Hasło: co najmniej 10 znaków.';
+  if (!/\p{L}/u.test(s)) return 'Hasło musi zawierać literę.';
+  return '';
+}
+
 function Pin({ nowy, gotowe }: { nowy: boolean; gotowe: () => void }) {
+  const [rodzaj, setRodzaj] = useState<RodzajSekretu>(rodzajSekretu());
   const [pin, setPin] = useState('');
   const [pin2, setPin2] = useState('');
   const [blad, setBlad] = useState('');
   const [praca, setPraca] = useState(false);
+  const nazwa = rodzaj === 'pin' ? 'PIN' : 'Hasło';
 
   const wyslij = async (e: Event) => {
     e.preventDefault();
     setBlad('');
     if (nowy) {
-      if (pin.length < 6) return setBlad('PIN musi mieć co najmniej 6 cyfr.');
-      if (pin !== pin2) return setBlad('PIN-y się różnią.');
+      const b = bladSekretu(pin, rodzaj);
+      if (b) return setBlad(b);
+      if (pin !== pin2) return setBlad(`${nazwa}: wpisy się różnią.`);
       setPraca(true);
       await db.utworz(pin);
+      ustawRodzajSekretu(rodzaj);
       gotowe();
     } else {
       setPraca(true);
       const ok = await db.odblokuj(pin);
       setPraca(false);
-      if (ok) gotowe();
-      else setBlad('Błędny PIN.');
+      if (ok) { ustawRodzajSekretu(rodzaj); gotowe(); }
+      else setBlad(`Błędny ${nazwa === 'PIN' ? 'PIN' : 'hasło'}.`);
     }
   };
+  const typ = rodzaj === 'pin' ? 'numeric' : 'text';
 
   return (
     <form class="ekran-srodek pin" onSubmit={wyslij}>
       <h1>Rejon WAR8</h1>
-      <p class="opis">{nowy ? 'Ustaw PIN (min. 6 cyfr). Szyfruje dane na tym telefonie. Bez PIN-u nie da się odczytać danych ani kopii – nie ma możliwości odzyskania.' : 'Wpisz PIN'}</p>
-      <input type="password" inputMode="numeric" autoComplete={nowy ? 'new-password' : 'current-password'} value={pin} onInput={(e) => setPin((e.target as HTMLInputElement).value)} placeholder="PIN" autoFocus />
-      {nowy && <input type="password" inputMode="numeric" value={pin2} onInput={(e) => setPin2((e.target as HTMLInputElement).value)} placeholder="Powtórz PIN" />}
+      <div class="filtry" style={{ justifyContent: 'center' }}>
+        <button type="button" class={`chip ${rodzaj === 'pin' ? 'aktywny' : ''}`} onClick={() => setRodzaj('pin')}>PIN (cyfry)</button>
+        <button type="button" class={`chip ${rodzaj === 'haslo' ? 'aktywny' : ''}`} onClick={() => setRodzaj('haslo')}>Hasło (litery i cyfry)</button>
+      </div>
+      <p class="opis">
+        {nowy
+          ? `Ustaw ${rodzaj === 'pin' ? 'PIN (min. 6 cyfr)' : 'hasło (min. 10 znaków, w tym litera – bezpieczniejsze)'}. Szyfruje dane na tym telefonie. Bez niego nie da się odczytać danych ani kopii – nie ma możliwości odzyskania.`
+          : `Wpisz ${rodzaj === 'pin' ? 'PIN' : 'hasło'}`}
+      </p>
+      <input type="password" inputMode={typ} autoCapitalize="off" autoCorrect="off" spellcheck={false} autoComplete={nowy ? 'new-password' : 'current-password'} value={pin} onInput={(e) => setPin((e.target as HTMLInputElement).value)} placeholder={nazwa} autoFocus />
+      {nowy && <input type="password" inputMode={typ} autoCapitalize="off" autoCorrect="off" spellcheck={false} value={pin2} onInput={(e) => setPin2((e.target as HTMLInputElement).value)} placeholder={`Powtórz ${nazwa}`} />}
       {blad && <p class="blad">{blad}</p>}
       <button class="glowny" disabled={praca}>{praca ? 'Chwila…' : nowy ? 'Utwórz' : 'Odblokuj'}</button>
+      <p class="drobny">Wersja {WERSJA}</p>
     </form>
   );
 }

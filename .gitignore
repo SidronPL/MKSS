@@ -5,3 +5,7 @@ dist
 *.xlsx
 *.csv
 dane/
+konfiguracja_start*.json
+migracja_*.json
+kopia_*.json
+*.bak

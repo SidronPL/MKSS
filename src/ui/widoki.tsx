@@ -2,13 +2,15 @@ import { useEffect, useMemo, useState } from 'preact/hooks';
 import type { Ctx } from './App';
 import * as stan from '../store/stan';
 import * as db from '../store/db';
-import type { Alert, Config, NotionPracownik, ObiektConfig, StatusObiektu } from '../core/types';
+import type { Alert, Config, ObiektConfig, StatusObiektu } from '../core/types';
 import type { Osoba, ObiektStan } from '../core/analiza';
 import type { Wykaz } from '../core/wykazy';
 import { nazwaPliku, zapiszWykaz } from '../core/excel';
 import { maskujPesel } from '../core/pesel';
 import { klucz, pasujeWzorzec } from '../core/text';
 import { ETYKIETY_POZIOMU, ETYKIETY_STATUSU, XLSX_MIME, fmt, indeksNotion, notionDla, zapiszPlik } from './util';
+import { ObiektyNotion, PracownicyNotion, StanKadrowyRof } from './pracownicy';
+import { WERSJA, bladSekretu, ustawRodzajSekretu, type RodzajSekretu } from './App';
 
 // ======================= wspólne =======================
 
@@ -20,6 +22,7 @@ export function ImportPliku({ ctx, etykieta = 'Importuj plik', akceptuj = '.xls,
     inp.value = '';
     setPraca(true);
     const wyniki: string[] = [];
+    let przypomnij = '';
     for (const f of pliki) {
       try {
         let w = await stan.importujPlik(f);
@@ -32,7 +35,11 @@ export function ImportPliku({ ctx, etykieta = 'Importuj plik', akceptuj = '.xls,
         if (w.rodzaj === 'lista') wyniki.push(`Wykaz ${w.lista} za ${stan.nazwaOkresuKrotka(w.okres)}: ${w.pozycje} pozycji`);
         if (w.rodzaj === 'migracja') wyniki.push(`Przeniesienie z Notion (${w.miesiace.map(stan.nazwaOkresuKrotka).join(', ')}): wpisów ${w.wpisow}, oznaczeń ${w.znacznikow}, notatek ${w.notatek}${w.pominieto ? `, pominięto istniejące: ${w.pominieto}` : ''}`);
         if (w.rodzaj === 'erps') wyniki.push(`ERPS ${w.okresy.map(stan.nazwaOkresuKrotka).join(', ')}: ${w.wierszy} wpisów, nowych ${w.nowych}${w.bledow ? `, pominięte z błędem: ${w.bledow}` : ''}. ${w.normowych ? `Wpisów liczonych do norm: ${w.normowych}.` : 'Brak typów normowych (rotacja, popołudniowa, nocna, obserwacja, prowokacja) – wizyty wieczorne są w „Do wyjaśnienia”, czas i statystyki uzupełnione.'}`);
-        if (w.rodzaj === 'start') wyniki.push(`Konfiguracja: ${w.obiekty} obiektów, ${w.pracownicy} kart z Notion`);
+        if (w.rodzaj === 'start') {
+          wyniki.push(`Konfiguracja: ${w.obiekty} obiektów, ${w.pracownicy} kart pracowników, ${w.kartyObiektow} kart obiektów, logistyka ${w.logistyka}, mundury ${w.mundury} (nowe ${w.nowe}, zaktualizowane ${w.zaktualizowane}${w.pominieteZmienione ? `, zostawione zmienione w aplikacji ${w.pominieteZmienione}` : ''}). USUŃ teraz plik ${f.name} z Plików.`);
+          przypomnij = f.name;
+        }
+        if (w.rodzaj === 'migracja') przypomnij = f.name;
       } catch (err) {
         wyniki.push(`${f.name}: ${(err as Error).message}`);
       }
@@ -40,6 +47,9 @@ export function ImportPliku({ ctx, etykieta = 'Importuj plik', akceptuj = '.xls,
     setPraca(false);
     ctx.setKomunikat(wyniki.join(' · '));
     ctx.odswiez();
+    if (przypomnij) {
+      alert(`Zaimportowano. Plik „${przypomnij}” zawiera dane pracowników bez szyfrowania.\n\nUsuń go teraz: Pliki → Ostatnie → przytrzymaj plik → Usuń, a potem opróżnij „Ostatnio usunięte”. Jeśli był w załączniku maila lub w iCloud Drive – usuń też tam.`);
+    }
   };
   return (
     <label class={`przycisk glowny ${praca ? 'wylaczony' : ''}`}>
@@ -54,7 +64,7 @@ function Pusto({ ctx }: { ctx: Ctx }) {
     <div class="karta">
       <h2>Ta zakładka wymaga eksportu ROF</h2>
       <p>Dane tej zakładki (posterunki, godziny, stawki, alerty, wykazy premii) pochodzą z miesięcznego eksportu ROF (.xls). Ze Sparka/Poczty: załącznik → Udostępnij → Zachowaj w Plikach, potem „Importuj plik”.</p>
-      <p class="drobny">Bez ROF działają: Kontrole (normy, obiekty, sprawy, plan, statystyki), lista pracowników z Notion (Ludzie) i lista obiektów (Obiekty). Do wykazów premii potrzebne są też wykazy STU-IZP i Orzeczeni z poprzedniego miesiąca.</p>
+      <p class="drobny">Bez ROF działają: Kontrole (normy, obiekty, sprawy, plan, statystyki), karty pracowników z Notion (Kadra), obiekty z kartami Notion (Obiekty) i Magazyn. Do wykazów premii potrzebne są też wykazy STU-IZP i Orzeczeni z poprzedniego miesiąca.</p>
       <ImportPliku ctx={ctx} />
     </div>
   );
@@ -198,7 +208,7 @@ export function Obiekty(ctx: Ctx) {
   const m = ctx.miesiac;
   const [wybrany, setWybrany] = useState<number | undefined>();
   const [trasa, setTrasa] = useState<string>('');
-  if (!m) return <ObiektyBezRof ctx={ctx} />;
+  if (!m) return <ObiektyNotion ctx={ctx} />;
   const ob = m.analiza.obiekty;
   const trasy = [...new Set(ob.map((o) => o.trasa ?? '').filter(Boolean))].sort();
   if (wybrany) {
@@ -240,14 +250,9 @@ function KartaObiektu({ ctx, o, wstecz }: { ctx: Ctx; o: ObiektStan; wstecz: () 
         <h2>{o.nazwaKrotka}</h2>
         <p class="drobny">{o.nazwa}</p>
         <p class="drobny">Id Rof {o.idRofs.join(' + ')} (nadrzędny {o.idRof}) · Adinfo {o.idAdinfo} · {ETYKIETY_STATUSU[o.status]}{o.trasa ? ` · trasa ${o.trasa}` : ''}</p>
-        {o.notionUrl && <a class="przycisk" href={o.notionUrl} target="_blank" rel="noopener">Karta w Notion</a>}
-        <div class="kafle">
-          <div><b>{o.osobyGlowne.length}</b><span>ob. główny</span></div>
-          <div><b>{o.etat}</b><span>etat</span></div>
-          <div><b>{o.zlecenie}</b><span>zlecenie</span></div>
-          <div><b>{o.orzeczeniEtat}</b><span>orzecz. etat</span></div>
-        </div>
       </div>
+      <StanKadrowyRof ctx={ctx} o={o} />
+      <h3>Osoby na obiekcie ({osoby.length}) – ★ obiekt główny</h3>
       <div class="tabela-owijka">
         <table>
           <thead><tr><th>Osoba</th><th>G/D</th><th>h tu</th><th>RBG</th><th>Typ</th></tr></thead>
@@ -284,8 +289,15 @@ export function Ludzie(ctx: Ctx) {
   const [auto, setAuto] = useState(false);
   const [bezZwolnionych, setBezZwolnionych] = useState(true);
   const [wybrany, setWybrany] = useState<string | undefined>();
+  const [zRof, setZRof] = useState(false);
   const notion = useMemo(() => indeksNotion(m?.notion ?? []), [m]);
-  if (!m) return <LudzieZNotion ctx={ctx} />;
+  const przelacznik = m && (
+    <div class="filtry">
+      <Chip aktywny={!zRof} onClick={() => setZRof(false)}>Karty pracowników (Notion)</Chip>
+      <Chip aktywny={zRof} onClick={() => setZRof(true)}>Godziny {stan.nazwaOkresuKrotka(m.okres)} (ROF)</Chip>
+    </div>
+  );
+  if (!m || !zRof) return <>{przelacznik}<PracownicyNotion ctx={ctx} /></>;
   if (wybrany && m.analiza.osoby[wybrany]) return <KartaOsoby ctx={ctx} o={m.analiza.osoby[wybrany]} wstecz={() => setWybrany(undefined)} />;
 
   const kandydaci = new Set(m.analiza.kandydaciZmianyOb.map((k) => k.pesel));
@@ -305,6 +317,7 @@ export function Ludzie(ctx: Ctx) {
 
   return (
     <>
+      {przelacznik}
       <input class="szukaj" type="search" placeholder="Szukaj nazwiska" value={szukaj} onInput={(e) => setSzukaj((e.target as HTMLInputElement).value)} />
       <div class="filtry">
         <Chip aktywny={filtr === 'wszyscy'} onClick={() => setFiltr('wszyscy')}>Wszyscy</Chip>
@@ -588,7 +601,9 @@ export function Wiecej(ctx: Ctx) {
       )}
       <div class="karta">
         <h2>Bezpieczeństwo</h2>
-        <p class="drobny">Dane są tylko na tym urządzeniu, zaszyfrowane (AES-256, klucz z PIN-u). Aplikacja nie łączy się z żadnym serwerem z danymi.</p>
+        <p class="drobny">Dane są tylko na tym urządzeniu, zaszyfrowane (AES-256, klucz z PIN-u/hasła). Aplikacja nie łączy się z żadnym serwerem z danymi.</p>
+        <ZmianaHasla ctx={ctx} />
+        <p class="drobny">Wersja aplikacji: <b>{WERSJA}</b></p>
         <button class="niebezpieczny" onClick={async () => {
           if (confirm('Usunąć WSZYSTKIE dane z tego telefonu? Bez kopii nie da się ich odzyskać.') && confirm('Na pewno?')) {
             await db.wyczyscWszystko();
@@ -623,81 +638,41 @@ function PotwierdzWykluczenia({ ctx, config, upd }: { ctx: Ctx; config: Config; 
   );
 }
 
-
-// ======================= BEZ ROF: dane z Notion i konfiguracji =======================
-
-function LudzieZNotion({ ctx }: { ctx: Ctx }) {
-  const [lista, setLista] = useState<NotionPracownik[] | undefined>();
-  const [szukaj, setSzukaj] = useState('');
-  const [bezZwolnionych, setBezZwolnionych] = useState(true);
-  const [auto, setAuto] = useState(false);
-  useEffect(() => { stan.wczytajNotion().then(setLista); }, [ctx.wersja]);
-  if (!lista) return <div class="karta">…</div>;
-  if (!lista.length) return <Pusto ctx={ctx} />;
-  const q = klucz(szukaj);
-  const widoczni = lista
-    .filter((n) => !q || klucz(`${n.nazwa} ${n.obiektGlownyNotion}`).includes(q))
-    .filter((n) => !bezZwolnionych || !n.zwolniony)
-    .filter((n) => !auto || n.auto)
-    .sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
-  return (
-    <>
-      <div class="karta">
-        <p class="drobny">Pracownicy z kart Notion ({lista.length}). Godziny, posterunki i stawki pojawią się po imporcie eksportu ROF.</p>
-        <input placeholder="Szukaj: nazwisko lub obiekt" value={szukaj} onInput={(e) => setSzukaj((e.target as HTMLInputElement).value)} />
-      </div>
-      <div class="filtry">
-        <Chip aktywny={bezZwolnionych} onClick={() => setBezZwolnionych(!bezZwolnionych)}>Bez zwolnionych</Chip>
-        <Chip aktywny={auto} onClick={() => setAuto(!auto)}>Z autem</Chip>
-      </div>
-      <p class="drobny">{widoczni.length} osób</p>
-      {widoczni.map((n) => (
-        <div class={`karta ${n.zwolniony ? 'wyszarz' : ''}`}>
-          <div class="rzad miedzy" style={{ margin: 0 }}>
-            <b>{n.nazwa}</b>
-            {n.telefon && <a class="przycisk maly" style={{ marginTop: 0 }} href={`tel:${n.telefon.replace(/[^+\d]/g, '')}`}>📞 {n.telefon}</a>}
-          </div>
-          <p class="drobny">
-            {n.obiektGlownyNotion || 'brak obiektu głównego'}
-            {n.pomocnik ? ` · pomocnik: ${n.pomocnik}${n.pomocnikObiekty ? ` (${n.pomocnikObiekty})` : ''}` : ''}
-            {n.auto ? ' · auto' : ''}
-            {n.zwolniony ? ' · zwolniony' : ''}
-          </p>
-        </div>
-      ))}
-    </>
-  );
-}
-
-function ObiektyBezRof({ ctx }: { ctx: Ctx }) {
-  const [cfg, setCfg] = useState<Config | undefined>();
-  const [ludzie, setLudzie] = useState<NotionPracownik[]>([]);
-  useEffect(() => { stan.wczytajConfig().then(setCfg); stan.wczytajNotion().then(setLudzie); }, [ctx.wersja]);
-  if (!cfg) return <div class="karta">…</div>;
-  if (!cfg.obiekty.length) return <Pusto ctx={ctx} />;
-  const STATUS: Record<string, string> = { staly: 'stały', sporadyczny: 'sporadyczny', niedziele: 'niedziele niehandlowe', nie_moj: 'nie mój' };
-  const nazwa = (o: Config['obiekty'][number]) => o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof);
-  const przypisani = (o: Config['obiekty'][number]) => {
-    // dokładna zgodność nazwy (Notion / skrót / pełna nazwa ROF) - bez dopasowań częściowych, żeby "STO" nie łapało "STOEN"
-    const k = [o.nazwaNotion, o.nazwaKrotka, o.nazwaRof].filter(Boolean).map((x) => klucz(x!));
-    return ludzie.filter((n) => !n.zwolniony && n.obiektGlownyNotion && k.includes(klucz(n.obiektGlownyNotion))).length;
+function ZmianaHasla({ ctx }: { ctx: Ctx }) {
+  const [otw, setOtw] = useState(false);
+  const [rodzaj, setRodzaj] = useState<RodzajSekretu>('haslo');
+  const [stare, setStare] = useState('');
+  const [nowe, setNowe] = useState('');
+  const [nowe2, setNowe2] = useState('');
+  const [praca, setPraca] = useState(false);
+  const [blad, setBlad] = useState('');
+  if (!otw) return <button onClick={() => setOtw(true)}>Zmień PIN / ustaw hasło</button>;
+  const zmien = async () => {
+    const b = bladSekretu(nowe, rodzaj) || (nowe !== nowe2 ? 'Nowe wpisy się różnią.' : '');
+    if (b) return setBlad(b);
+    setPraca(true);
+    const ok = await db.zmienHaslo(stare, nowe).catch(() => false);
+    setPraca(false);
+    if (!ok) return setBlad('Obecny PIN/hasło jest błędny – nic nie zmieniono.');
+    ustawRodzajSekretu(rodzaj);
+    setOtw(false); setStare(''); setNowe(''); setNowe2(''); setBlad('');
+    ctx.setKomunikat('Zmieniono. Dane przeszyfrowane nowym kluczem. Stare kopie zapasowe otwiera nadal STARY PIN/hasło – zrób nową kopię.');
   };
-  const lista = [...cfg.obiekty].sort((a, b) => (a.trasa ?? 'zz').localeCompare(b.trasa ?? 'zz', 'pl') || nazwa(a).localeCompare(nazwa(b), 'pl'));
+  const typ = rodzaj === 'pin' ? 'numeric' : 'text';
   return (
-    <>
-      <div class="karta">
-        <p class="drobny">Obiekty z konfiguracji ({cfg.obiekty.length}). Arkusze miesięczne i sprawy: zakładka Kontrole → Obiekty / Sprawy. Posterunki, godziny i obsada pojawią się po imporcie eksportu ROF.</p>
+    <div class="formularz">
+      <input type="password" placeholder="Obecny PIN / hasło" autoComplete="current-password" value={stare} onInput={(e) => setStare((e.target as HTMLInputElement).value)} />
+      <div class="filtry">
+        <button type="button" class={`chip ${rodzaj === 'pin' ? 'aktywny' : ''}`} onClick={() => setRodzaj('pin')}>Nowy: PIN</button>
+        <button type="button" class={`chip ${rodzaj === 'haslo' ? 'aktywny' : ''}`} onClick={() => setRodzaj('haslo')}>Nowy: hasło</button>
       </div>
-      {lista.map((o) => (
-        <div class={`karta ${o.status !== 'staly' ? 'wyszarz' : ''}`}>
-          <b>{nazwa(o)}</b>
-          <p class="drobny">
-            {(o.status && STATUS[o.status]) ?? o.status ?? ""}{o.trasa ? ` · trasa ${o.trasa}` : ''}{o.kontroleMiesieczne ? ` · arkusz miesięczny (${o.cykl === 'dwumiesieczny' ? 'co 2 mies.' : 'co miesiąc'})` : ''}
-            {przypisani(o) ? ` · pracowników (Notion): ${przypisani(o)}` : ''}
-          </p>
-          {o.nazwaRof && <p class="drobny">{o.nazwaRof}</p>}
-        </div>
-      ))}
-    </>
+      <input type="password" inputMode={typ} autoCapitalize="off" autoComplete="new-password" placeholder={rodzaj === 'pin' ? 'Nowy PIN (min. 6 cyfr)' : 'Nowe hasło (min. 10 znaków, litera)'} value={nowe} onInput={(e) => setNowe((e.target as HTMLInputElement).value)} />
+      <input type="password" inputMode={typ} autoCapitalize="off" autoComplete="new-password" placeholder="Powtórz nowe" value={nowe2} onInput={(e) => setNowe2((e.target as HTMLInputElement).value)} />
+      {blad && <p class="blad">{blad}</p>}
+      <div class="rzad">
+        <button class="glowny" disabled={praca} onClick={zmien}>{praca ? 'Przeszyfrowuję…' : 'Zmień'}</button>
+        <button onClick={() => setOtw(false)}>Anuluj</button>
+      </div>
+    </div>
   );
 }

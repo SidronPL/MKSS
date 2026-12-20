@@ -14,6 +14,7 @@ import {
 import type { Config, KategoriaObiektu } from '../core/types';
 import { DK } from '../core/etykiety';
 import { RODZAJE, RODZAJ, STATUS, czyOtwarta, czyPoTerminie, dodajNotatke, sortujSprawy, sprawyObiektu, tekstSpraw, zmienStatus, type RodzajSprawy, type Sprawa } from '../core/sprawy';
+import { RODZAJ_LOG, STATUS_LOG, STATUS_MUNDUR, czyOtwartaLog, czyOtwartyMundur, pozycjeObiektu, pustyMagazyn, type Magazyn as MagazynDane } from '../core/magazyn';
 import { NAZWA_KALENDARZA, NAZWA_SKROTU, daneSkrotu, nazwaPlikuIcs, plikIcs, urlSkrotu, wydarzeniaPlanu } from '../core/kalendarz';
 
 type Widok = 'normy' | 'obiekty' | 'sprawy' | 'wyjasnij' | 'plan' | 'czas' | 'statystyki' | 'historia';
@@ -54,6 +55,7 @@ export function Kontrole(ctx: Ctx) {
   const [widok, setWidok] = useState<Widok>('normy');
   const [wersja, setWersja] = useState(0);
   const [sprawy, setSprawy] = useState<Sprawa[]>([]);
+  const [mag, setMag] = useState<MagazynDane>(pustyMagazyn());
   const odswiez = () => setWersja((v) => v + 1);
 
   useEffect(() => {
@@ -62,6 +64,7 @@ export function Kontrole(ctx: Ctx) {
       setOkresy([...new Set([...o, b, stan.okresPoprzedni(b)])].sort().reverse());
     });
     stan.wczytajSprawy().then(setSprawy);
+    stan.wczytajMagazyn().then(setMag);
     stan.przeliczKontroleMiesiaca(okres).then(setM).catch((e) => ctx.setKomunikat(String(e?.message ?? e)));
   }, [okres, wersja, ctx.wersja]);
 
@@ -72,7 +75,7 @@ export function Kontrole(ctx: Ctx) {
   const dniDoKonca = okres === stan.biezacyOkres() ? ostatni.getDate() - new Date().getDate() + 1 : undefined;
   const otwarteSprawy = sprawy.filter(czyOtwarta).length;
   const poTerminie = sprawy.filter((x) => czyPoTerminie(x, dzisiaj())).length;
-  const sp: SprawyCtx = { lista: sprawy, nazwa: nazwaSprawyFn(m.config), odswiez };
+  const sp: SprawyCtx = { lista: sprawy, nazwa: nazwaSprawyFn(m.config), odswiez, mag };
 
   return (
     <>
@@ -314,6 +317,7 @@ function Obiekty({ ctx, m, odswiez, sp }: { ctx: Ctx; m: MiesiacKontroli; odswie
             {sprawyObiektu(sp.lista, o.idRof).length > 0 && sprawyDla !== o.idRof && (
               <p class="drobny">📌 {sprawyObiektu(sp.lista, o.idRof).map((x) => `${RODZAJ[x.rodzaj].ikona} ${x.opis}${x.termin ? ` (do ${dm(x.termin)})` : ''}`).join(' · ')}</p>
             )}
+            {sprawyDla !== o.idRof && <LogistykaObiektu ctx={ctx} sp={sp} idRof={o.idRof} krotko />}
             <div class="rzad">
               <button class="przycisk maly" onClick={() => { setWybor(undefined); setSprawyDla(undefined); setNotatkiDla(notatkiDla === o.idRof ? undefined : o.idRof); }}>
                 {notatkiDla === o.idRof ? 'Zwiń notatki' : `Notatki${o.notatki.notatkaSpotkania || o.notatki.uwagi ? ' ●' : ''}`}
@@ -326,6 +330,7 @@ function Obiekty({ ctx, m, odswiez, sp }: { ctx: Ctx; m: MiesiacKontroli; odswie
             {sprawyDla === o.idRof && (
               <div class="formularz">
                 {sortujSprawy(sprawyObiektu(sp.lista, o.idRof), dzisiaj()).map((x) => <KartaSprawy ctx={ctx} s={x} sp={sp} bezObiektu />)}
+                <LogistykaObiektu ctx={ctx} sp={sp} idRof={o.idRof} />
                 <FormularzSprawy ctx={ctx} cfg={m.config} sp={sp} idRof={o.idRof} />
               </div>
             )}
@@ -486,6 +491,7 @@ function Plan({ ctx, m, sp }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx }) {
           <ul>
             {d.trasy.map((t) => <li>{etykietaTrasy(t) && <b>{etykietaTrasy(t)}</b>}{t.obiekty.map((o) => `${o.nazwa} (${o.brakuje.join(', ')})`).join('; ')}
               {t.obiekty.flatMap((o) => (o.idRof !== undefined ? sprawyObiektu(sp.lista, o.idRof) : []).map((x) => <div class="drobny">📌 {o.nazwa}: {RODZAJ[x.rodzaj].nazwa.toLowerCase()} – {x.opis}</div>))}
+              {t.obiekty.flatMap((o) => (o.idRof !== undefined ? pozycjeObiektu(sp.mag, o.idRof).logistyka.filter((x) => x.rodzaj !== 'zamowic') : []).map((x) => <div class="drobny">{RODZAJ_LOG[x.rodzaj].ikona} {o.nazwa}: {RODZAJ_LOG[x.rodzaj].nazwa.toLowerCase()} – {x.przedmioty.join(', ') || x.tytul}</div>))}
             </li>)}
             {d.normy.map((n) => <li>{n}</li>)}
           </ul>
@@ -787,6 +793,7 @@ function Statystyki({ okres, okresy, wersja }: { okres: string; okresy: string[]
 
 interface SprawyCtx {
   lista: Sprawa[];
+  mag: MagazynDane; // logistyka i mundury – pokazywane razem ze sprawami obiektu
   nazwa: (s: Sprawa) => string;
   odswiez: () => void;
 }
@@ -909,6 +916,12 @@ function Sprawy({ ctx, cfg, sp }: { ctx: Ctx; cfg: Config; sp: SprawyCtx }) {
         </div>
         {nowa && <FormularzSprawy ctx={ctx} cfg={cfg} sp={sp} />}
       </div>
+      {(sp.mag.logistyka.some(czyOtwartaLog) || sp.mag.mundury.some(czyOtwartyMundur)) && (
+        <div class="karta">
+          <p>📦 Magazyn / logistyka: otwartych pozycji <b>{sp.mag.logistyka.filter(czyOtwartaLog).length}</b>, zamówień mundurowych <b>{sp.mag.mundury.filter(czyOtwartyMundur).length}</b>. Przy obiektach pokazują się razem ze sprawami.</p>
+          <button class="przycisk maly" onClick={() => ctx.setZakladka('magazyn')}>Otwórz Magazyn ›</button>
+        </div>
+      )}
       <div class="filtry">
         <button class={`chip ${filtr === 'wszystkie' ? 'aktywny' : ''}`} onClick={() => setFiltr('wszystkie')}>Wszystkie ({sp.lista.filter(czyOtwarta).length})</button>
         {RODZAJE.map((r) => {
@@ -946,6 +959,21 @@ function InstrukcjaSkrotu() {
       </ol>
       <p>Potem przycisk „Do kalendarza (Skrót)” otwiera Skróty z planem; skrót podmienia tylko wydarzenia kalendarza {NAZWA_KALENDARZA} w danym tygodniu, więc ponowne wysłanie aktualizuje plan bez duplikatów. Inne kalendarze nie są ruszane.</p>
       <p>Bez Skrótu: „Plik .ics” → Kalendarz → „Dodaj wszystkie” (wybierz {NAZWA_KALENDARZA}). Ponowny import tego samego tygodnia może zdublować wydarzenia.</p>
+    </div>
+  );
+}
+
+/** Pozycje magazynu/logistyki przypięte do obiektu – razem ze sprawami. */
+function LogistykaObiektu({ ctx, sp, idRof, krotko }: { ctx: Ctx; sp: SprawyCtx; idRof: number; krotko?: boolean }) {
+  const { logistyka, mundury } = pozycjeObiektu(sp.mag, idRof);
+  if (!logistyka.length && !mundury.length) return null;
+  if (krotko) return <p class="drobny">📦 {[...logistyka.map((x) => `${RODZAJ_LOG[x.rodzaj].ikona} ${x.przedmioty.join(', ') || x.tytul}`), ...mundury.map((z) => `👕 ${z.pracownik}`)].join(' · ')}</p>;
+  return (
+    <div class="karta">
+      <b>📦 Magazyn / logistyka</b>
+      {logistyka.map((x) => <p class="drobny">{RODZAJ_LOG[x.rodzaj].ikona} {x.przedmioty.join(', ') || x.tytul}{x.ilosc ? ` × ${x.ilosc}` : ''} – {STATUS_LOG[x.status]}</p>)}
+      {mundury.map((z) => <p class="drobny">👕 {z.pracownik}: {z.elementy.join(', ')} – {STATUS_MUNDUR[z.status]}</p>)}
+      <button class="przycisk maly" onClick={() => ctx.setZakladka('magazyn')}>Zmień status w Magazynie ›</button>
     </div>
   );
 }

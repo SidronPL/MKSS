@@ -5,7 +5,9 @@ import { czytajRof, okresZDaty, sha256 } from '../core/rof';
 import { analizuj, snapshot, type Analiza, type Snapshot } from '../core/analiza';
 import { wykazOrzeczeni, wykazStuIzp, type Wykaz } from '../core/wykazy';
 import { czytajListe, MIESIACE } from '../core/excel';
-import { DEFAULT_CONFIG, type AlertDecision, type Config, type NotionPracownik, type PozycjaListy, type RofRow } from '../core/types';
+import { DEFAULT_CONFIG, type AlertDecision, type Config, type NotionObiekt, type NotionPracownik, type PozycjaListy, type RofRow } from '../core/types';
+import { pustyMagazyn, scalZNotion, type Magazyn } from '../core/magazyn';
+import { rozbieznosciNotion } from '../core/notion';
 import * as db from './db';
 import * as XLSX from 'xlsx';
 import { czyErps, czytajErps, kluczWiersza } from '../core/erps';
@@ -55,6 +57,25 @@ export async function wczytajNotion(): Promise<NotionPracownik[]> {
   return (await db.wczytaj<NotionPracownik[]>('notion')) ?? [];
 }
 
+export async function wczytajNotionObiekty(): Promise<NotionObiekt[]> {
+  return (await db.wczytaj<NotionObiekt[]>('notionObiekty')) ?? [];
+}
+
+export async function wczytajMagazyn(): Promise<Magazyn> {
+  return { ...pustyMagazyn(), ...((await db.wczytaj<Magazyn>('magazyn')) ?? {}) };
+}
+
+export async function zapiszMagazyn(m: Magazyn): Promise<void> {
+  await db.zapisz('magazyn', m);
+}
+
+/** PESEL-e studentów (typ STU) z wykazu STU-IZP za okres: zatwierdzony/zaimportowany za ten miesiąc, inaczej brak danych. */
+export async function studenciZaOkres(okres: string): Promise<{ pesele: Set<string>; zrodlo: string } | undefined> {
+  const l = await listaZaOkres(okres, 'STU-IZP');
+  if (!l) return undefined;
+  return { pesele: new Set(l.pozycje.filter((p) => p.typ === 'STU').map((p) => p.pesel)), zrodlo: `wykaz STU-IZP za ${nazwaOkresuKrotka(okres)}` };
+}
+
 export async function wczytajDecyzje(): Promise<Decyzje> {
   return (await db.wczytaj<Decyzje>('decyzje')) ?? {};
 }
@@ -67,7 +88,7 @@ export type WynikImportu =
   | { rodzaj: 'rof'; okres: string; nadpisano: boolean; wiersze: number }
   | { rodzaj: 'duplikat'; okres: string }
   | { rodzaj: 'lista'; okres: string; lista: 'STU-IZP' | 'ORZECZENI'; pozycje: number }
-  | { rodzaj: 'start'; obiekty: number; pracownicy: number }
+  | { rodzaj: 'start'; obiekty: number; pracownicy: number; kartyObiektow: number; logistyka: number; mundury: number; nowe: number; zaktualizowane: number; pominieteZmienione: number }
   | { rodzaj: 'migracja'; miesiace: string[]; wpisow: number; znacznikow: number; notatek: number; pominieto: number }
   | { rodzaj: 'erps'; okresy: string[]; nowych: number; wierszy: number; bledow: number; normowych: number }
   | { rodzaj: 'potwierdz-nadpisanie'; okres: string; plik: string };
@@ -84,7 +105,17 @@ export async function importujPlik(f: File, opcje: { nadpisz?: boolean; okresLis
     const nowy: Config = { ...cfg, ...j.config };
     await zapiszConfig(nowy);
     if (Array.isArray(j.notionPracownicy)) await db.zapisz('notion', j.notionPracownicy);
-    return { rodzaj: 'start', obiekty: nowy.obiekty.length, pracownicy: j.notionPracownicy?.length ?? 0 };
+    if (Array.isArray(j.notionObiekty)) await db.zapisz('notionObiekty', j.notionObiekty);
+    let sc = { nowe: 0, zaktualizowane: 0, pominieteZmienione: 0 };
+    if (j.magazyn) {
+      const w = scalZNotion(await wczytajMagazyn(), j.magazyn);
+      await zapiszMagazyn(w.magazyn);
+      sc = w;
+    }
+    return {
+      rodzaj: 'start', obiekty: nowy.obiekty.length, pracownicy: j.notionPracownicy?.length ?? 0, kartyObiektow: j.notionObiekty?.length ?? 0,
+      logistyka: j.magazyn?.logistyka?.length ?? 0, mundury: j.magazyn?.mundury?.length ?? 0, nowe: sc.nowe, zaktualizowane: sc.zaktualizowane, pominieteZmienione: sc.pominieteZmienione,
+    };
   }
   const rodzajListy = /orzecz/i.test(nazwa) ? 'ORZECZENI' : /stu|izp/i.test(nazwa) ? 'STU-IZP' : undefined;
   if (rodzajListy) {
@@ -128,6 +159,7 @@ export interface Miesiac {
   analiza: Analiza;
   config: Config;
   notion: NotionPracownik[];
+  notionObiekty: NotionObiekt[];
   decyzje: Decyzje;
 }
 
@@ -141,7 +173,10 @@ export async function przelicz(okres: string): Promise<Miesiac | undefined> {
     analiza.alerty.push({ id: `BLAD_KOMORKI:${okres}:${b.wiersz}:${b.kolumna}`, kod: 'BLAD_KOMORKI', poziom: 'krytyczny', blokujeWykazy: true, wiersze: [b.wiersz], opis: `Wiersz ${b.wiersz}, kolumna „${b.kolumna}”: wartość „${b.wartosc}” nie jest liczbą.` });
   }
   await db.zapisz(`snapshot:${okres}`, snapshot(analiza));
-  return { okres, import: imp, analiza, config, notion: await wczytajNotion(), decyzje: await wczytajDecyzje() };
+  const notion = await wczytajNotion();
+  const nazwaOb = (id?: number) => (id === undefined ? '?' : analiza.obiekty.find((o) => o.idRof === id)?.nazwaKrotka ?? config.obiekty.find((o) => o.idRof === id)?.nazwaNotion ?? String(id));
+  analiza.alerty.push(...rozbieznosciNotion(analiza, notion, config, nazwaOb));
+  return { okres, import: imp, analiza, config, notion, notionObiekty: await wczytajNotionObiekty(), decyzje: await wczytajDecyzje() };
 }
 
 async function poprzedniSnapshot(okres: string): Promise<Snapshot | undefined> {
