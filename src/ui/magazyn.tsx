@@ -186,67 +186,113 @@ function FormularzLog({ d, zapisz, urlop }: { d: Dane; zapisz: (p: PozycjaLog) =
 
 // ---------- mundury ----------
 
+type FiltrMund = 'otwarte' | 'wszystkie' | ZamowienieMundur['status'];
+
 function Mundury({ d, nazwaOb, zapisz, kopiuj }: P) {
-  const [wszystkie, setWszystkie] = useState(false);
+  const [filtr, setFiltr] = useState<FiltrMund>('otwarte');
   const [nowa, setNowa] = useState(false);
+  // karty zmienione w tej sesji zostają na liście (nawet po „Wydane”), żeby nie znikały spod palca
+  const [ruszone, setRuszone] = useState<Set<string>>(new Set());
   const lista = d.magazyn.mundury
-    .filter((z) => wszystkie || czyOtwartyMundur(z))
-    .sort((a, b) => KOLEJNOSC_MUNDUR.indexOf(a.status) - KOLEJNOSC_MUNDUR.indexOf(b.status) || a.pracownik.localeCompare(b.pracownik, 'pl'));
-  const ustaw = (z: ZamowienieMundur) => zapisz({ ...d.magazyn, mundury: d.magazyn.mundury.map((x) => (x.id === z.id ? z : x)) });
-  const licz = KOLEJNOSC_MUNDUR.map((s) => [s, d.magazyn.mundury.filter((z) => z.status === s).length] as const).filter(([, n]) => n);
+    .filter((z) => ruszone.has(z.id) || (filtr === 'wszystkie' ? true : filtr === 'otwarte' ? czyOtwartyMundur(z) : z.status === filtr))
+    .sort((a, b) => a.pracownik.localeCompare(b.pracownik, 'pl') || (a.utworzono ?? '').localeCompare(b.utworzono ?? ''));
+  const zaznacz = (id: string) => setRuszone(new Set([...ruszone, id]));
+  const ustaw = async (z: ZamowienieMundur) => { zaznacz(z.id); await zapisz({ ...d.magazyn, mundury: d.magazyn.mundury.map((x) => (x.id === z.id ? z : x)) }); };
+  const usun = async (z: ZamowienieMundur) => {
+    if (!confirm(`Usunąć zamówienie: ${z.pracownik} - ${z.elementy.join(', ')}?`)) return;
+    await zapisz({ ...d.magazyn, mundury: d.magazyn.mundury.filter((x) => x.id !== z.id) });
+  };
+  const licz = (s: ZamowienieMundur['status']) => d.magazyn.mundury.filter((z) => z.status === s).length;
+  const zmienFiltr = (f: FiltrMund) => { setFiltr(f); setRuszone(new Set()); };
   return (
     <>
       <div class="rzad">
         <button class="glowny" onClick={() => setNowa(!nowa)}>{nowa ? 'Anuluj' : '+ Zamówienie mundurowe'}</button>
         <button onClick={kopiuj}>Kopiuj zamówienie do biura</button>
       </div>
-      {nowa && <FormularzMunduru d={d} zapisz={async (z) => { await zapisz({ ...d.magazyn, mundury: [...d.magazyn.mundury, z] }); setNowa(false); }} />}
-      <p class="drobny">{licz.map(([s, n]) => `${STATUS_MUNDUR[s]}: ${n}`).join(' · ')}</p>
-      <div class="filtry"><Chip aktywny={wszystkie} onClick={() => setWszystkie(!wszystkie)}>Pokaż wydane</Chip></div>
-      {lista.map((z) => {
-        const nast = KOLEJNOSC_MUNDUR[KOLEJNOSC_MUNDUR.indexOf(z.status) + 1];
-        return (
-          <div class={`karta ${!czyOtwartyMundur(z) ? 'wyszarz' : ''}`}>
-            <div class="rzad miedzy" style={{ margin: 0 }}>
-              <b>👕 {z.pracownik}</b>
-              <span class="etykieta">{STATUS_MUNDUR[z.status]}</span>
-            </div>
-            <p>{z.elementy.join(', ')}</p>
-            <p class="drobny">{nazwaOb(z.idRof)} · {tekstRozmiarow(z.rozmiary) || 'brak rozmiarów!'}{z.dataZamowienia ? ` · zam. ${dm(z.dataZamowienia)}` : ''}</p>
-            {z.uwagi && <details><summary class="drobny">Uwagi</summary><p class="drobny">{z.uwagi}</p></details>}
-            <div class="rzad">
-              {nast && <button class="przycisk maly" onClick={() => ustaw(zmienStatusMundur(z, nast))}>→ {STATUS_MUNDUR[nast]}</button>}
-              {z.status === 'wydane' && <button class="przycisk maly" onClick={() => ustaw(zmienStatusMundur(z, 'do_zamowienia'))}>Otwórz ponownie</button>}
-            </div>
-          </div>
-        );
-      })}
-      {lista.length === 0 && <div class="karta">Brak otwartych zamówień mundurowych.</div>}
+      {nowa && <FormularzMunduru d={d} zapisz={async (z) => { await zapisz({ ...d.magazyn, mundury: [...d.magazyn.mundury, z] }); zaznacz(z.id); setNowa(false); }} />}
+      <div class="filtry">
+        <Chip aktywny={filtr === 'otwarte'} onClick={() => zmienFiltr('otwarte')}>Otwarte ({d.magazyn.mundury.filter(czyOtwartyMundur).length})</Chip>
+        {KOLEJNOSC_MUNDUR.map((s) => <Chip aktywny={filtr === s} onClick={() => zmienFiltr(s)}>{STATUS_MUNDUR[s]} ({licz(s)})</Chip>)}
+        <Chip aktywny={filtr === 'wszystkie'} onClick={() => zmienFiltr('wszystkie')}>Wszystkie ({d.magazyn.mundury.length})</Chip>
+      </div>
+      <p class="drobny">Stuknij kartę, żeby zmienić status (w obie strony), edytować lub usunąć. Kolejność: alfabetycznie po pracowniku.</p>
+      {lista.map((z) => <KartaMunduru key={z.id} z={z} d={d} nazwaOb={nazwaOb} ustaw={ustaw} usun={usun} ruszona={ruszone.has(z.id)} />)}
+      {lista.length === 0 && <div class="karta">Brak zamówień w tym filtrze.</div>}
     </>
   );
 }
 
-function FormularzMunduru({ d, zapisz }: { d: Dane; zapisz: (z: ZamowienieMundur) => void }) {
-  const [pracownik, setPracownik] = useState('');
-  const [elementy, setElementy] = useState<string[]>([]);
-  const [r, setR] = useState<RozmiaryOsoby>({});
-  const [uwagi, setUwagi] = useState('');
-  const ludzie = d.ludzie.filter((n) => !n.zwolniony).sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
-  const wybierz = (nazwa: string) => { setPracownik(nazwa); setR({ ...(ludzie.find((n) => n.nazwa === nazwa)?.rozmiary ?? {}) }); };
+function KartaMunduru({ z, d, nazwaOb, ustaw, usun, ruszona }: { z: ZamowienieMundur; d: Dane; nazwaOb: P['nazwaOb']; ustaw: (z: ZamowienieMundur) => void; usun: (z: ZamowienieMundur) => void; ruszona: boolean }) {
+  const [otw, setOtw] = useState(false);
+  const [edycja, setEdycja] = useState(false);
+  const i = KOLEJNOSC_MUNDUR.indexOf(z.status);
+  const nast = KOLEJNOSC_MUNDUR[i + 1];
+  const pop = i > 0 ? KOLEJNOSC_MUNDUR[i - 1] : undefined;
+  return (
+    <div class={`karta klik ${!czyOtwartyMundur(z) ? 'wyszarz' : ''}`} onClick={() => !edycja && setOtw(!otw)}>
+      <div class="rzad miedzy" style={{ margin: 0 }}>
+        <b>👕 {z.pracownik}</b>
+        <span class={`etykieta ${ruszona ? 'zolty' : ''}`}>{STATUS_MUNDUR[z.status]}</span>
+      </div>
+      <p>{z.elementy.join(', ')}</p>
+      <p class="drobny">{nazwaOb(z.idRof)} · {tekstRozmiarow(z.rozmiary) || 'brak rozmiarów!'}{z.dataZamowienia ? ` · zam. ${dm(z.dataZamowienia)}` : ''}{z.notionId ? ' · z Notion' : ''}{z.zmienionoLokalnie ? ' · zmienione tutaj' : ''}</p>
+      {z.uwagi && !otw && <p class="drobny">{z.uwagi}</p>}
+      {otw && !edycja && (
+        <div onClick={(e) => e.stopPropagation()}>
+          {z.uwagi && <p class="drobny">{z.uwagi}</p>}
+          <div class="rzad">
+            {pop && <button onClick={() => ustaw(zmienStatusMundur(z, pop))}>← {STATUS_MUNDUR[pop]}</button>}
+            {nast && <button class="glowny" onClick={() => ustaw(zmienStatusMundur(z, nast))}>→ {STATUS_MUNDUR[nast]}</button>}
+          </div>
+          <label>Status
+            <select value={z.status} onChange={(e) => ustaw(zmienStatusMundur(z, (e.target as HTMLSelectElement).value as ZamowienieMundur['status']))}>
+              {KOLEJNOSC_MUNDUR.map((s) => <option value={s}>{STATUS_MUNDUR[s]}</option>)}
+            </select>
+          </label>
+          {z.historia.slice(-3).map((h) => <p class="drobny">{dm(h.kiedy.slice(0, 10))} {h.tekst}</p>)}
+          <div class="rzad">
+            <button onClick={() => setEdycja(true)}>✏️ Edytuj</button>
+            <button class="niebezpieczny" onClick={() => usun(z)}>Usuń</button>
+          </div>
+        </div>
+      )}
+      {edycja && (
+        <div onClick={(e) => e.stopPropagation()}>
+          <FormularzMunduru d={d} edytuj={z} zapisz={(nowe) => { ustaw(nowe); setEdycja(false); }} />
+          <button onClick={() => setEdycja(false)}>Anuluj edycję</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function FormularzMunduru({ d, zapisz, edytuj }: { d: Dane; zapisz: (z: ZamowienieMundur) => void; edytuj?: ZamowienieMundur }) {
+  const [pracownik, setPracownik] = useState(edytuj?.pracownik ?? '');
+  const [elementy, setElementy] = useState<string[]>(edytuj?.elementy ?? []);
+  const [r, setR] = useState<RozmiaryOsoby>({ ...(edytuj?.rozmiary ?? {}) });
+  const [uwagi, setUwagi] = useState(edytuj?.uwagi ?? '');
+  const [dataZam, setDataZam] = useState(edytuj?.dataZamowienia ?? '');
+  const ludzie = d.ludzie.filter((n) => !n.zwolniony || n.nazwa === edytuj?.pracownik).sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
+  const wybierz = (nazwa: string) => { setPracownik(nazwa); if (!edytuj) setR({ ...(ludzie.find((n) => n.nazwa === nazwa)?.rozmiary ?? {}) }); };
   const liczba = (v: string) => (v === '' ? undefined : Number(v.replace(',', '.')));
   const ok = !!pracownik && elementy.length > 0;
+  // elementy spoza listy (np. z Notion) też mają być widoczne i do odznaczenia
+  const wszystkieElementy = [...ELEMENTY_MUNDURU, ...elementy.filter((x) => !ELEMENTY_MUNDURU.includes(x))];
+  const brakNaLiscie = !!pracownik && !ludzie.some((n) => n.nazwa === pracownik);
   return (
     <div class="karta formularz">
       <select value={pracownik} onChange={(e) => wybierz((e.target as HTMLSelectElement).value)}>
         <option value="">– pracownik –</option>
+        {brakNaLiscie && <option value={pracownik}>{pracownik}</option>}
         {ludzie.map((n) => <option value={n.nazwa}>{n.nazwa}</option>)}
       </select>
       <div class="filtry" style={{ flexWrap: 'wrap' }}>
-        {ELEMENTY_MUNDURU.map((x) => <Chip aktywny={elementy.includes(x)} onClick={() => setElementy(elementy.includes(x) ? elementy.filter((y) => y !== x) : [...elementy, x])}>{x}</Chip>)}
+        {wszystkieElementy.map((x) => <Chip aktywny={elementy.includes(x)} onClick={() => setElementy(elementy.includes(x) ? elementy.filter((y) => y !== x) : [...elementy, x])}>{x}</Chip>)}
       </div>
-      <p class="drobny">Rozmiary (podpowiedź z karty Notion – sprawdź z pracownikiem):</p>
+      <p class="drobny">Rozmiary{edytuj ? '' : ' (podpowiedź z karty Notion – sprawdź z pracownikiem)'}:</p>
       <div class="rzad">
-        <label>Bluza <select value={r.bluza ?? ''} onChange={(e) => setR({ ...r, bluza: (e.target as HTMLSelectElement).value || undefined })}><option value="">–</option>{ROZMIARY_BLUZY.map((x) => <option>{x}</option>)}</select></label>
+        <label>Bluza <select value={r.bluza ?? ''} onChange={(e) => setR({ ...r, bluza: (e.target as HTMLSelectElement).value || undefined })}><option value="">–</option>{[...ROZMIARY_BLUZY, ...(r.bluza && !ROZMIARY_BLUZY.includes(r.bluza) ? [r.bluza] : [])].map((x) => <option>{x}</option>)}</select></label>
         <label>But <input inputMode="decimal" value={r.but ?? ''} onInput={(e) => setR({ ...r, but: liczba((e.target as HTMLInputElement).value) })} /></label>
       </div>
       <div class="rzad">
@@ -254,11 +300,21 @@ function FormularzMunduru({ d, zapisz }: { d: Dane; zapisz: (z: ZamowienieMundur
         <label>Wzrost cm <input inputMode="decimal" value={r.wzrost ?? ''} onInput={(e) => setR({ ...r, wzrost: liczba((e.target as HTMLInputElement).value) })} /></label>
         <label>Kołnierzyk <input inputMode="decimal" value={r.kolnierzyk ?? ''} onInput={(e) => setR({ ...r, kolnierzyk: liczba((e.target as HTMLInputElement).value) })} /></label>
       </div>
+      {edytuj && <label>Data zamówienia w biurze <input type="date" value={dataZam} onInput={(e) => setDataZam((e.target as HTMLInputElement).value)} /></label>}
       <input placeholder="Uwagi" value={uwagi} onInput={(e) => setUwagi((e.target as HTMLInputElement).value)} />
       <button class="glowny" disabled={!ok} onClick={() => {
         const n = ludzie.find((x) => x.nazwa === pracownik);
-        zapisz({ id: noweId(), tytul: `${pracownik} - ${elementy.join(', ')}`, pracownik, idRof: n ? idRofNotion(n, d.cfg) : undefined, status: 'do_zamowienia', elementy, rozmiary: r, dataZgloszenia: dzis(), uwagi: uwagi || undefined, utworzono: new Date().toISOString(), historia: [] });
-      }}>Dodaj zamówienie</button>
+        const tytul = `${pracownik} - ${elementy.join(', ')}`;
+        if (edytuj) {
+          zapisz({
+            ...edytuj, tytul, pracownik, idRof: n ? idRofNotion(n, d.cfg) ?? edytuj.idRof : edytuj.idRof, elementy, rozmiary: r,
+            dataZamowienia: dataZam || undefined, uwagi: uwagi || undefined, zmienionoLokalnie: true,
+            historia: [...edytuj.historia, { kiedy: new Date().toISOString(), tekst: 'Edycja zamówienia' }],
+          });
+          return;
+        }
+        zapisz({ id: noweId(), tytul, pracownik, idRof: n ? idRofNotion(n, d.cfg) : undefined, status: 'do_zamowienia', elementy, rozmiary: r, dataZgloszenia: dzis(), uwagi: uwagi || undefined, utworzono: new Date().toISOString(), historia: [] });
+      }}>{edytuj ? 'Zapisz zmiany' : 'Dodaj zamówienie'}</button>
       <p class="drobny">Rozmiary zapisują się w zamówieniu. Karta pracownika w Notion się nie zmienia – przepisz je tam ręcznie, jeśli mają zostać na stałe.</p>
     </div>
   );
