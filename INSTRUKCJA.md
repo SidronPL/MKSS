@@ -1,0 +1,65 @@
+# Rejon WAR8 – instrukcja użytkownika
+
+Aplikacja działa w Safari na iPhonie jako aplikacja z ekranu głównego (PWA). Kod leży publicznie na GitHub Pages, ale **dane są tylko w telefonie**, zaszyfrowane PIN-em (AES-256-GCM, klucz z PIN-u). Na serwer nie trafia nic.
+
+## 1. Instalacja (jednorazowo)
+
+1. Otwórz adres aplikacji w **Safari** (nie w Chrome, nie w podglądzie z poczty).
+2. Udostępnij → **Do ekranu początkowego** → Dodaj.
+3. Uruchom z ikony i ustaw PIN (min. 6 cyfr).
+   - **PIN-u nie da się odzyskać.** Bez niego dane i kopie zapasowe są nie do odczytania.
+4. Zaimportuj pliki w kolejności (przycisk importu, pliki z aplikacji Pliki / iCloud Drive):
+   1. `konfiguracja_start.json` – obiekty, obiekty drugiego kierownika, karty pracowników z Notion,
+   2. `migracja_notion_kontrole.json` – dotychczasowe kontrole i oznaczenia z Notion,
+   3. raport ERPS `.xlsx` – opcjonalnie od razu.
+5. Ustawienia → zrób pierwszą **kopię zapasową** i zapisz ją w iCloud Drive.
+
+## 2. Dane z Notion (pracownicy, obiekty, kontrole)
+
+- Aplikacja **nie łączy się z Notion sama** (Notion nie pozwala na to z przeglądarki bez serwera pośredniczącego).
+- Odświeżenie: poproś Claude o „odśwież dane z Notion” → Claude czyta Twoje bazy Notion przez konektor (tylko odczyt, Notion nie jest zmieniany) i przygotowuje plik `.json` → importujesz go w aplikacji.
+- Import scala dane: nie nadpisuje Twoich oznaczeń ani notatek zrobionych w aplikacji. Pominięte pozycje są wypisane w komunikacie.
+
+## 3. Praca w miesiącu
+
+| Kiedy | Co zrobić | Gdzie |
+|---|---|---|
+| Po każdym raporcie ERPS | Mail → załącznik → Udostępnij → Zachowaj w Plikach → import w aplikacji | Kontrole (przycisk importu) |
+| Po imporcie | Rozstrzygnij wpisy w „Do wyjaśnienia” (zalicz / nie zaliczaj, komentarz wymagany) | Kontrole → Do wyjaśnienia |
+| Na bieżąco | Oznacz ręcznie: alkomat, druga zmiana i to, czego nie ma w ERPS | Kontrole → Normy / Obiekty |
+| Na obiekcie | Notatka ze spotkania (Kopiuj → wklej do ERPS), sprawy do załatwienia | Obiekty → Notatki / 📌 Sprawy |
+| W niedzielę / poniedziałek | Plan tygodnia → „Do kalendarza (Skrót)” | Kontrole → Plan tygodnia |
+| Koniec miesiąca | Pobierz rejestr .xlsx, sprawdź licznik 9/9 | Plan tygodnia → Rejestr miesiąca |
+| Porównania | Miesiąc do miesiąca, trend, obiekty | Kontrole → Statystyki / Historia |
+
+- Każdy miesiąc liczy się osobno i startuje od zera. Strzałki ‹ › przełączają miesiące, a poprzednie można dalej poprawiać.
+- Doba jest liczona od 7:00 do 7:00: wpis przed 7:00 liczy się na poprzedni dzień.
+- Sprawy (zamówienia, usterki itp.) **nie zerują się** – wiszą do „Załatwione”.
+
+## 4. Kalendarz iCloud (Skrót „WAR8 Kalendarz”)
+
+Jednorazowa konfiguracja na iPhonie – szczegółowe kroki są w aplikacji: Plan tygodnia → „Jak ustawić Skrót?”.
+
+1. Kalendarz → dodaj kalendarz iCloud o nazwie **WAR8**.
+2. Skróty → nowy skrót o nazwie dokładnie **WAR8 Kalendarz** – kroki z aplikacji.
+3. Od tej pory przycisk „Do kalendarza (Skrót)” podmienia wydarzenia kalendarza WAR8 w danym tygodniu. Inne kalendarze nie są ruszane.
+
+Co trafia do kalendarza:
+- każdy obiekt na trasie jako osobne wydarzenie całodniowe, z dopiskiem „przy okazji” ze spraw,
+- normy z oknem godzinowym (popołudniówka 17:00–22:00, noce 22:00–6:00), pozostałe normy całodniowo,
+- terminy spraw, zaległe sprawy na pierwszym dniu tygodnia.
+
+Zapasowo: „Plik .ics” → Kalendarz → Dodaj wszystkie. Ponowny import może zdublować wydarzenia.
+
+## 5. Bezpieczeństwo i kopie
+
+- Aplikacja sama nic nie wysyła. Maile, zestawienia i listy zamówień tylko kopiujesz albo udostępniasz ręcznie.
+- **Kopia zapasowa** (Ustawienia): rób co tydzień i zawsze po zamknięciu miesiąca. Zapisuj ją w iCloud Drive. Jest zaszyfrowana tym samym PIN-em.
+- Utrata telefonu bez kopii = utrata danych. Wyczyszczenie danych Safari może usunąć dane aplikacji.
+- Aktualizacje aplikacji przychodzą same: przy uruchomieniu z zasięgiem pobierana jest nowa wersja, dane zostają.
+
+## 6. Ustawienia warte sprawdzenia
+
+- **Drugi kierownik** – etykieta do normy „noc u …” (np. inicjał i nazwisko). Jest tylko w Twoich danych, nie w publicznym kodzie.
+- **Cykl kontroli obiektu** (miesięczny / dwumiesięczny): Obiekty → Notatki → Cykl.
+- Cele norm: konfiguracja `normy` (domyślnie 9 na miesiąc).

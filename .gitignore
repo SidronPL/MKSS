@@ -1,0 +1,7 @@
+node_modules
+dist
+# Dane wrażliwe nigdy nie trafiają do repozytorium
+*.xls
+*.xlsx
+*.csv
+dane/
