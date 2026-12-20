@@ -18,6 +18,7 @@ export const STATUS: Record<StatusSprawy, string> = { otwarta: 'otwarta', w_toku
 export interface WpisHistorii {
   kiedy: string; // ISO
   tekst: string;
+  status?: string; // nowy status (zmiana statusu) – do raportów
 }
 
 export interface Sprawa {

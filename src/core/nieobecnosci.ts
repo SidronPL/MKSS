@@ -114,19 +114,34 @@ export function normujOdpuszczenia(o: Odpuszczenia | NormaId[] | undefined): Odp
 
 export interface CelNormy {
   id: NormaId;
+  grupa: string;
   baza: number;
   dokladnie: number; // baza × współczynnik (informacyjnie)
   odpuszczone: number; // ile kontroli tej normy wskazano do odpuszczenia
   cel: number; // baza − odpuszczone
 }
 
+/** Grupa norm, z której odpada 1/4 za pełne 5 dni (zaokrąglenie osobno w każdej grupie). */
+export interface GrupaCelu {
+  id: string;
+  nazwa: string;
+  normy: NormaId[];
+  baza: number;
+  dokladnie: number; // baza × wsp
+  cel: number; // zaokrąglenie(dokladnie)
+  limit: number; // ile kontroli z tej grupy można odpuścić = baza − cel
+  wybrano: number;
+  doWyboru: number;
+}
+
 export interface CeleMiesiaca {
   wsp: number;
   tryb: Zaokraglenie;
   normy: CelNormy[];
+  grupy: GrupaCelu[];
   bazaSuma: number;
   dokladnieSuma: number;
-  celSuma: number; // zaokrąglenie(bazaSuma × wsp)
+  celSuma: number; // Σ celów grup
   redukcja: number; // bazaSuma − celSuma: o tyle kontroli mniej
   wybrano: number;
   doWyboru: number; // ile jeszcze wskazać
@@ -134,23 +149,41 @@ export interface CeleMiesiaca {
 }
 
 /**
- * Cele norm po odliczeniu nieobecności: łącznie zaokrąglenie(suma norm × wsp), np. 9 × 3/4 = 6,75 → 6 (w dół).
- * Które kontrole odpadają – wskazujesz sam (po sztukach w ramach normy).
+ * Popołudniówki, nocki i druga zmiana to jedna pula (po 1 = 4 w miesiącu): 1/4 puli = 1 kontrola za każde pełne 5 dni.
+ * Pozostałe normy (rotacja, obserwacja, prowokacja) liczone osobno: odpada baza × (1 − wsp) zaokrąglone w dół,
+ * np. rotacja 2 × 1/4 = 0,5 → 0. Przykład 8 dni (1 pełne 5 dni): odpada tylko 1 kontrola z puli popołudniówek / nocek.
+ * Tryb „matematycznie” zaokrągla liczbę odpadających kontroli matematycznie (0,5 → 1).
  */
+export const PULA_WIECZOR: NormaId[] = ['popoWlasna', 'nocWlasna', 'nocDrugi', 'drugaZmiana'];
+
+/** Cele norm po odliczeniu nieobecności, osobno w każdej grupie. Które kontrole odpadają – wskazujesz sam (po sztukach w grupie). */
 export function celeMiesiaca(cfg: Config, wsp: number, tryb: Zaokraglenie, odpuszczone: Odpuszczenia | NormaId[] = {}): CeleMiesiaca {
   const odp = normujOdpuszczenia(odpuszczone);
   const bazowe = NORMY.map((n) => ({ id: n.id, baza: celNormy(cfg, n.id) })).filter((x) => x.baza > 0);
-  const bazaSuma = bazowe.reduce((s, x) => s + x.baza, 0);
-  const celSuma = Math.min(bazaSuma, zaokraglij(bazaSuma * wsp, tryb));
-  const redukcja = bazaSuma - celSuma;
-  let pozostalo = redukcja;
-  const normy: CelNormy[] = bazowe.map(({ id, baza }) => {
-    const o = Math.max(0, Math.min(baza, odp[id] ?? 0, pozostalo));
-    pozostalo -= o;
-    return { id, baza, dokladnie: baza * wsp, odpuszczone: o, cel: baza - o };
+  const ids = bazowe.map((x) => x.id);
+  const defGrup: { id: string; nazwa: string; normy: NormaId[] }[] = [];
+  const wieczor = PULA_WIECZOR.filter((id) => ids.includes(id));
+  if (wieczor.length) defGrup.push({ id: 'wieczor', nazwa: 'Popołudniówki / nocki / druga zmiana', normy: wieczor });
+  for (const id of ids) if (!PULA_WIECZOR.includes(id)) defGrup.push({ id, nazwa: NORMY.find((n) => n.id === id)!.nazwa, normy: [id] });
+  const normy: CelNormy[] = [];
+  const grupy: GrupaCelu[] = defGrup.map((g) => {
+    const baza = g.normy.reduce((s, id) => s + bazowe.find((x) => x.id === id)!.baza, 0);
+    const limit = Math.min(baza, zaokraglij(baza * (1 - wsp), tryb)); // odpada: w dół = tylko pełne ćwiartki
+    let pozostalo = limit;
+    for (const id of g.normy) {
+      const b = bazowe.find((x) => x.id === id)!.baza;
+      const o = Math.max(0, Math.min(b, odp[id] ?? 0, pozostalo));
+      pozostalo -= o;
+      normy.push({ id, grupa: g.id, baza: b, dokladnie: b * wsp, odpuszczone: o, cel: b - o });
+    }
+    return { ...g, baza, dokladnie: baza * wsp, cel: baza - limit, limit, wybrano: limit - pozostalo, doWyboru: pozostalo };
   });
-  const wybrano = redukcja - pozostalo;
-  return { wsp, tryb, normy, bazaSuma, dokladnieSuma: bazaSuma * wsp, celSuma, redukcja, wybrano, doWyboru: redukcja - wybrano, korekta: celSuma !== bazaSuma };
+  normy.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
+  const bazaSuma = grupy.reduce((s, g) => s + g.baza, 0);
+  const celSuma = grupy.reduce((s, g) => s + g.cel, 0);
+  const wybrano = grupy.reduce((s, g) => s + g.wybrano, 0);
+  const redukcja = bazaSuma - celSuma;
+  return { wsp, tryb, normy, grupy, bazaSuma, dokladnieSuma: bazaSuma * wsp, celSuma, redukcja, wybrano, doWyboru: redukcja - wybrano, korekta: celSuma !== bazaSuma };
 }
 
 /** Cele do przeliczenia licznika (NormaId → cel) – tylko normy z bazą > 0. */
@@ -161,8 +194,9 @@ export function mapaCelow(c: CeleMiesiaca): Partial<Record<NormaId, number>> {
 export interface CeleObiektow {
   razem: number; // obiekty z arkuszem miesięcznym
   wsp: number;
-  cel: number; // razem × wsp, w setnych (np. 16,25)
-  redukcja: number; // razem − cel (w setnych)
+  dokladnie: number; // razem × wsp w setnych (informacyjnie)
+  cel: number; // część całkowita z dokladnie – na korzyść
+  redukcja: number; // razem − cel
   maxOdpuszczen: number; // pełne obiekty do wskazania = część całkowita redukcji
   odpuszczone: number[]; // idRof
   doWyboru: number;
@@ -171,16 +205,18 @@ export interface CeleObiektow {
 const setne = (x: number) => Math.round(x * 100) / 100;
 
 /**
- * Kontrole obiektów: 1/4 za pełne 5 dni urlopu / L4, a niepełny tydzień liczony w setnych (1/20 obiektów za dzień).
- * Cel w setnych: 25 × 0,80 = 20,00; 25 × 0,65 = 16,25. Pełne obiekty z redukcji wskazujesz sam; reszta ułamkowa zmniejsza braki.
+ * Kontrole obiektów: 1/4 za pełne 5 dni urlopu / L4, niepełny tydzień liczony dniami (1/20 obiektów za dzień).
+ * Zaokrąglenie na Twoją korzyść: cel = część całkowita (razem × wsp), np. 9 dni: 25 × 0,55 = 13,75 → 13; 10 dni: 12,5 → 12.
+ * Odpuszczone obiekty (pełne) wskazujesz sam.
  */
 export function celeObiektow(idRofs: number[], wsp: number, odpuszczone: number[] = []): CeleObiektow {
   const razem = idRofs.length;
-  const cel = setne(razem * wsp);
-  const redukcja = setne(razem - cel);
-  const maxOdpuszczen = Math.floor(redukcja + 1e-9);
+  const dokladnie = setne(razem * wsp);
+  const cel = Math.floor(dokladnie + 1e-9);
+  const redukcja = razem - cel;
+  const maxOdpuszczen = redukcja;
   const odp = [...new Set(odpuszczone)].filter((id) => idRofs.includes(id)).slice(0, maxOdpuszczen);
-  return { razem, wsp, cel, redukcja, maxOdpuszczen, odpuszczone: odp, doWyboru: maxOdpuszczen - odp.length };
+  return { razem, wsp, dokladnie, cel, redukcja, maxOdpuszczen, odpuszczone: odp, doWyboru: maxOdpuszczen - odp.length };
 }
 
 /** Braki obiektów w setnych: cel − odwiedzone (nie mniej niż 0). */

@@ -188,7 +188,8 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
     const n = c.normy.find((x) => x.id === id)!;
     const nowa = n.odpuszczone + zmiana;
     if (nowa < 0 || nowa > n.baza) return;
-    if (zmiana > 0 && c.doWyboru <= 0) return ctx.setKomunikat(`Odpuszczasz już ${c.redukcja} – tyle, ile wynika z nieobecności.`);
+    const g = c.grupy.find((x) => x.id === n.grupa)!;
+    if (zmiana > 0 && g.doWyboru <= 0) return ctx.setKomunikat(g.limit ? `Z grupy „${g.nazwa}” możesz odpuścić ${g.limit} – tyle wynika z pełnych 5 dni nieobecności.` : `Z „${g.nazwa}” przy tej nieobecności nic nie odpada (zaokrąglenie w dół).`);
     obecne[id] = nowa;
     await stan.zapiszKontrole({ ...m.dane, odpuszczone: obecne });
     odswiez();
@@ -247,7 +248,8 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
           <h3>Normy kontroli</h3>
           <b class={c.korekta ? 'zolty' : ''}>{c.celSuma}{c.korekta ? ` z ${c.bazaSuma}` : ''}</b>
         </div>
-        <p class="drobny">{c.bazaSuma} × {fmtUlamek(c.wsp)} = {fmtUlamek(c.dokladnieSuma)} → {c.tryb === 'dol' ? 'w dół' : 'matematycznie'}: <b>{c.celSuma}</b>{c.redukcja ? `, czyli o ${c.redukcja} ${c.redukcja === 1 ? 'kontrolę' : 'kontrole'} mniej` : ''}.</p>
+        <p class="drobny">Za każde pełne {DNI_NA_CWIARTKE} dni odpada 1/4 w każdej grupie osobno, zaokrąglone {c.tryb === 'dol' ? 'w dół' : 'matematycznie'}. Popołudniówki, nocki i druga zmiana to jedna pula (4 w miesiącu → 1 za każde 5 dni). Rotacja, obserwacja i prowokacja liczone osobno.{c.redukcja ? ` Razem o ${c.redukcja} ${c.redukcja === 1 ? 'kontrolę' : 'kontrole'} mniej.` : ''}</p>
+        {c.korekta && c.grupy.map((g) => <p class="drobny">• {g.nazwa}: {g.baza} × 1/4 × {ob.cwiartki} = {fmtUlamek(g.baza * (1 - c.wsp))} → odpada <b>{g.limit}</b>{g.limit ? (g.doWyboru ? <span class="zolty"> (do wskazania {g.doWyboru})</span> : <span class="ok"> ✓</span>) : ''}</p>)}
         <div class="filtry">
           <Chip aktywny={c.tryb === 'dol'} onClick={() => ustawTryb('dol')}>Zaokrąglaj w dół</Chip>
           <Chip aktywny={c.tryb === 'mat'} onClick={() => ustawTryb('mat')}>Matematycznie</Chip>
@@ -267,7 +269,7 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
                       <span class="licznik">
                         <button disabled={!n.odpuszczone} onClick={() => odpusc(n.id, -1)} aria-label="mniej">−</button>
                         <b>{n.odpuszczone}</b>
-                        <button disabled={n.odpuszczone >= n.baza || c.doWyboru <= 0} onClick={() => odpusc(n.id, 1)} aria-label="więcej">+</button>
+                        <button disabled={n.odpuszczone >= n.baza || (c.grupy.find((g) => g.id === n.grupa)?.doWyboru ?? 0) <= 0} onClick={() => odpusc(n.id, 1)} aria-label="więcej">+</button>
                       </span>
                     </td>
                   )}
@@ -288,8 +290,8 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
           <b class={co.redukcja ? 'zolty' : ''}>{fmtUlamek(co.cel)}{co.redukcja ? ` z ${co.razem}` : ''}</b>
         </div>
         <p class="drobny">
-          {co.razem} obiektów × {fmtUlamek(co.wsp)} = <b>{fmtUlamek(co.cel)}</b>{co.redukcja ? `, czyli o ${fmtUlamek(co.redukcja)} ${obiektow(co.redukcja)} mniej` : ''}.
-          {' '}Przy obiektach liczy się też niepełny tydzień: każdy dzień urlopu / L4 = 1/20 (5 dni = 1/4), w setnych.
+          {co.razem} obiektów × {fmtUlamek(co.wsp)} = {fmtUlamek(co.dokladnie)} → na Twoją korzyść (w dół do pełnego obiektu): <b>{co.cel}</b>{co.redukcja ? `, czyli o ${co.redukcja} ${obiektow(co.redukcja)} mniej` : ''}.
+          {' '}Przy obiektach liczy się każdy dzień urlopu / L4 = 1/20 (5 dni = 1/4).
         </p>
         {(() => {
           const odw = m.wynik.obiekty.filter((o) => (o.ostatniaWizyta ?? '').startsWith(m.okres) || (o.cykl === 'dwumiesieczny' && !!o.ostatniaWizyta)).length;
@@ -298,7 +300,7 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
         })()}
         {co.maxOdpuszczen > 0 && (
           <>
-            <p><b>Wybierz {co.maxOdpuszczen} {obiektow(co.maxOdpuszczen)}, które odpuszczasz w tym miesiącu</b>{co.redukcja > co.maxOdpuszczen ? <span class="drobny"> (reszta {fmtUlamek(co.redukcja - co.maxOdpuszczen)} zmniejsza braki)</span> : ''}{co.doWyboru ? <span class="zolty"> – do wskazania: {co.doWyboru}</span> : <span class="ok"> ✓</span>}</p>
+            <p><b>Wybierz {co.maxOdpuszczen} {obiektow(co.maxOdpuszczen)}, które odpuszczasz w tym miesiącu</b>{co.doWyboru ? <span class="zolty"> – do wskazania: {co.doWyboru}</span> : <span class="ok"> ✓</span>}</p>
             {[...m.wynik.obiekty].sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl')).map((o) => {
               const zaz = co.odpuszczone.includes(o.idRof);
               const odw = (o.ostatniaWizyta ?? '').startsWith(m.okres);

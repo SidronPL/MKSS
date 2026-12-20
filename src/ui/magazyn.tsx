@@ -12,8 +12,10 @@ import { czyOtwarta, sprawyObiektu } from '../core/sprawy';
 import { idRofNotion } from '../core/notion';
 import type { RozmiaryOsoby } from '../core/types';
 import { nazwaCfg, useDaneNotion } from './pracownicy';
+import { ostatnieMiesiace, raportMagazynu, type Czas } from '../core/raportMagazynu';
+import { nazwaOkresuKrotka } from '../store/stan';
 
-type Widok = 'kolejka' | 'mundury' | 'rozmiary' | 'urlopy';
+type Widok = 'kolejka' | 'mundury' | 'rozmiary' | 'urlopy' | 'raport';
 const dzis = () => new Date().toISOString().slice(0, 10);
 const dm = (d?: string) => (d ? `${d.slice(8, 10)}.${d.slice(5, 7)}` : '');
 
@@ -43,11 +45,13 @@ export function Magazyn(ctx: Ctx) {
         <Chip aktywny={widok === 'mundury'} onClick={() => setWidok('mundury')}>Mundury ({otwarteMund.length})</Chip>
         <Chip aktywny={widok === 'rozmiary'} onClick={() => setWidok('rozmiary')}>Braki rozmiarów ({braki.length})</Chip>
         <Chip aktywny={widok === 'urlopy'} onClick={() => setWidok('urlopy')}>Urlopy ({urlopy.filter(czyOtwartaLog).length})</Chip>
+        <Chip aktywny={widok === 'raport'} onClick={() => setWidok('raport')}>📊 Raport</Chip>
       </div>
       {widok === 'kolejka' && <Kolejka d={d} nazwaOb={nazwaOb} zapisz={zapisz} kopiuj={kopiuj} />}
       {widok === 'mundury' && <Mundury d={d} nazwaOb={nazwaOb} zapisz={zapisz} kopiuj={kopiuj} />}
       {widok === 'rozmiary' && <BrakiRozmiarow d={d} nazwaOb={nazwaOb} />}
       {widok === 'urlopy' && <Urlopy d={d} nazwaOb={nazwaOb} zapisz={zapisz} />}
+      {widok === 'raport' && <Raport d={d} nazwaOb={nazwaOb} setKomunikat={ctx.setKomunikat} />}
       <p class="drobny">Dane startowe z Notion (Obiekty Logistyka, Kwestie Personalne). Zmiany w aplikacji zostają na telefonie – nie wracają do Notion; ponowny import z Notion nie nadpisuje pozycji zmienionych tutaj.</p>
     </>
   );
@@ -385,6 +389,66 @@ function Urlopy({ d, nazwaOb, zapisz }: P) {
       {nowa && <FormularzLog d={d} urlop zapisz={async (p) => { await zapisz({ ...d.magazyn, logistyka: [...d.magazyn.logistyka, p] }); setNowa(false); }} />}
       {lista.map((p) => <KartaLog key={p.id} p={p} d={d} nazwaOb={nazwaOb} ustaw={ustaw} usun={usun} />)}
       {lista.length === 0 && <div class="karta">Brak wniosków.</div>}
+    </>
+  );
+}
+
+// ---------- raport ----------
+
+const fmtCzas = (c: Czas) => (c.n ? `${c.srednio!.toLocaleString('pl-PL')} (max ${c.max})` : '–');
+
+function Raport({ d, nazwaOb, setKomunikat }: Pick<P, 'd' | 'nazwaOb'> & { setKomunikat: (t: string) => void }) {
+  const [wszystkie, setWszystkie] = useState(false);
+  const r = raportMagazynu(d.magazyn, ostatnieMiesiace(dzis(), 6), dzis());
+  const stare = r.otwarte.filter((o) => wszystkie || o.dniOtwarta >= 14 || o.poTerminie);
+  const kopiuj = async () => {
+    const m0 = r.miesiace[0];
+    const t = [
+      `Magazyn / logistyka – stan na ${dm(dzis())}.${dzis().slice(0, 4)}`,
+      `Mundury (${nazwaOkresuKrotka(m0.okres)}): zgłoszone ${m0.mundury.zgloszone}, zamówione w biurze ${m0.mundury.zamowione}, wydane ${m0.mundury.wydane}; średni czas od zgłoszenia do wydania: ${fmtCzas(m0.mundury.czasRealizacji)} dni.`,
+      `Otwarte mundury: ${r.otwarteMundury.filter((x) => x.liczba).map((x) => `${STATUS_MUNDUR[x.status]} ${x.liczba}`).join(', ') || 'brak'}.`,
+      `Logistyka (${nazwaOkresuKrotka(m0.okres)}): nowe ${m0.logistyka.nowe}, zrobione ${m0.logistyka.zrobione}; po terminie teraz: ${r.poTerminie}.`,
+      ...r.otwarte.filter((o) => o.dniOtwarta >= 14 || o.poTerminie).map((o) => `- ${o.opis} (${nazwaOb(o.idRof)}) – ${o.status}, od ${dm(o.odDnia)} (${o.dniOtwarta} dni)${o.poTerminie ? `, PO TERMINIE ${dm(o.termin)}` : ''}`),
+    ].join('\n');
+    await navigator.clipboard.writeText(t).then(() => setKomunikat('Skopiowano raport – wklej i wyślij ręcznie.'), () => prompt('Skopiuj:', t));
+  };
+  return (
+    <>
+      <div class="karta">
+        <h3>Miesiąc po miesiącu</h3>
+        <div class="tabela-owijka" style={{ border: 0 }}>
+          <table>
+            <thead><tr><th>Miesiąc</th><th class="liczba">👕 zgł.</th><th class="liczba">zam.</th><th class="liczba">wyd.</th><th class="liczba">dni do wyd.</th><th class="liczba">🚚 nowe</th><th class="liczba">zrob.</th><th class="liczba">dni</th></tr></thead>
+            <tbody>
+              {r.miesiace.map((m) => (
+                <tr>
+                  <td>{nazwaOkresuKrotka(m.okres)}</td>
+                  <td class="liczba">{m.mundury.zgloszone}</td><td class="liczba">{m.mundury.zamowione}</td><td class="liczba">{m.mundury.wydane}</td><td class="liczba">{fmtCzas(m.mundury.czasRealizacji)}</td>
+                  <td class="liczba">{m.logistyka.nowe}</td><td class="liczba">{m.logistyka.zrobione}</td><td class="liczba">{fmtCzas(m.logistyka.czasRealizacji)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p class="drobny">Daty: zgłoszenie i zamówienie w biurze z pozycji (data zamówienia ustawia się sama przy zmianie na „Zamówione w biurze”), wydanie i „zrobione” z historii zmian w aplikacji. „dni” = średnio (max) od zgłoszenia/utworzenia do wydania/zrobienia.</p>
+        {(r.wydaneBezDaty > 0 || r.zrobioneBezDaty > 0) && <p class="drobny zolty">Bez daty zamknięcia (zamknięte jeszcze w Notion, nie liczone w miesiącach): mundury {r.wydaneBezDaty}, logistyka {r.zrobioneBezDaty}.</p>}
+      </div>
+      <div class="karta">
+        <h3>Otwarte teraz</h3>
+        <p class="drobny">👕 {r.otwarteMundury.filter((x) => x.liczba).map((x) => `${STATUS_MUNDUR[x.status]}: ${x.liczba}`).join(' · ') || 'brak'}</p>
+        <p class="drobny">🚚 {r.otwarteLog.filter((x) => x.liczba).map((x) => `${STATUS_LOG[x.status]}: ${x.liczba}`).join(' · ') || 'brak'}{r.poTerminie ? <b class="czerwony"> · po terminie: {r.poTerminie}</b> : ''}</p>
+      </div>
+      <div class="karta">
+        <div class="rzad miedzy" style={{ margin: 0 }}>
+          <h3>{wszystkie ? 'Wszystkie otwarte' : 'Wiszące ≥ 14 dni lub po terminie'} ({stare.length})</h3>
+          <button class="przycisk maly" onClick={() => setWszystkie(!wszystkie)}>{wszystkie ? 'tylko stare' : 'wszystkie'}</button>
+        </div>
+        {stare.map((o) => (
+          <p class={`drobny ${o.poTerminie ? 'czerwony' : ''}`}>{o.opis} · {nazwaOb(o.idRof)} · {o.status} · od {dm(o.odDnia)} (<b>{o.dniOtwarta} dni</b>){o.termin ? ` · termin ${dm(o.termin)}` : ''}</p>
+        ))}
+        {!stare.length && <p class="drobny ok">Nic nie wisi.</p>}
+      </div>
+      <button onClick={kopiuj}>Kopiuj raport (do maila / notatki)</button>
     </>
   );
 }

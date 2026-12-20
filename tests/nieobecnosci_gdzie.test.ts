@@ -37,33 +37,42 @@ describe('Cele norm i obiektów po odliczeniu', () => {
     const c = celeMiesiaca(cfg, 1, 'dol');
     expect([c.bazaSuma, c.celSuma, c.korekta, c.redukcja]).toEqual([9, 9, false, 0]);
   });
-  it('1/4 mniej: 9 → 6 (w dół, o 3 mniej), 7 matematycznie', () => {
-    const d = celeMiesiaca(cfg, 0.75, 'dol');
-    expect([d.celSuma, d.redukcja, d.doWyboru]).toEqual([6, 3, 3]);
-    expect(d.dokladnieSuma).toBeCloseTo(6.75);
-    expect(celeMiesiaca(cfg, 0.75, 'mat').celSuma).toBe(7);
+  it('8 dni (1 × 5 pełnych): odpada tylko 1 – z puli popołudniówek / nocek', () => {
+    const o8 = obecnosc([urlop('2026-12-07', '2026-12-16')], '2026-12'); // 7–11, 14–16 = 8 dni
+    expect([o8.absencja, o8.cwiartki, o8.wsp]).toEqual([8, 1, 0.75]);
+    const d = celeMiesiaca(cfg, o8.wsp, 'dol');
+    expect([d.celSuma, d.redukcja, d.doWyboru]).toEqual([8, 1, 1]);
+    expect(d.grupy.find((g) => g.id === 'wieczor')).toMatchObject({ baza: 4, limit: 1 });
+    expect(d.grupy.filter((g) => g.id !== 'wieczor').every((g) => g.limit === 0)).toBe(true); // rotacja 2 × 1/4 = 0,5 → 0
   });
-  it('wybór odpuszczeń ograniczony do redukcji, po sztukach w normie', () => {
-    const c = celeMiesiaca(cfg, 0.75, 'dol', { rotacja: 2, obserwacja: 1, popoWlasna: 1 });
-    expect(c.normy.find((n) => n.id === 'rotacja')).toMatchObject({ odpuszczone: 2, cel: 0 });
-    expect(c.normy.find((n) => n.id === 'popoWlasna')).toMatchObject({ odpuszczone: 0, cel: 1 });
-    expect([c.wybrano, c.doWyboru]).toEqual([3, 0]);
+  it('kolejne ćwiartki: 10 dni → 4, 15 dni → 5, 20 dni → 9 (w dół w każdej grupie)', () => {
+    expect(celeMiesiaca(cfg, 0.5, 'dol').redukcja).toBe(4); // pula 2 + rotacja 1 + prowokacja 1
+    expect(celeMiesiaca(cfg, 0.25, 'dol').redukcja).toBe(5); // pula 3 + rotacja 1 + prowokacja 1
+    expect(celeMiesiaca(cfg, 0, 'dol').celSuma).toBe(0);
+    expect(celeMiesiaca(cfg, 0.75, 'mat').redukcja).toBe(3); // matematycznie: pula 1 + rotacja 0,5→1 + prowokacja 0,5→1
+  });
+  it('wybór odpuszczeń ograniczony limitem grupy, po sztukach', () => {
+    const c = celeMiesiaca(cfg, 0.75, 'dol', { rotacja: 2, popoWlasna: 1, nocWlasna: 1 });
+    expect(c.normy.find((n) => n.id === 'rotacja')).toMatchObject({ odpuszczone: 0, cel: 2 });
+    expect(c.normy.find((n) => n.id === 'popoWlasna')).toMatchObject({ odpuszczone: 1, cel: 0 });
+    expect(c.normy.find((n) => n.id === 'nocWlasna')).toMatchObject({ odpuszczone: 0, cel: 1 });
+    expect([c.wybrano, c.doWyboru]).toEqual([1, 0]);
     expect(celeMiesiaca(cfg, 0.75, 'dol', ['drugaZmiana']).normy.find((n) => n.id === 'drugaZmiana')?.cel).toBe(0); // stary zapis
     const w = przelicz(pusteDane('2026-12'), cfg, undefined, undefined, { cele: Object.fromEntries(c.normy.map((n) => [n.id, n.cel])), celSuma: c.celSuma });
-    expect(w.podsumowanie.normyCel).toBe(6);
-    expect(w.normy.find((n) => n.norma.id === 'rotacja')).toMatchObject({ cel: 0, celBazowy: 2, brakuje: 0 });
+    expect(w.podsumowanie.normyCel).toBe(8);
+    expect(w.normy.find((n) => n.norma.id === 'popoWlasna')).toMatchObject({ cel: 0, celBazowy: 1, brakuje: 0 });
   });
-  it('obiekty: niepełny tydzień w setnych (1/20 za dzień)', () => {
+  it('obiekty: każdy dzień 1/20, cel w dół do pełnego obiektu (na korzyść)', () => {
     const ids = Array.from({ length: 25 }, (_, i) => i + 1);
     const o4 = obecnosc([urlop('2026-12-14', '2026-12-17')], '2026-12');
     expect([o4.wsp, o4.wspObiekty]).toEqual([1, 0.8]); // normy bez zmian, obiekty −4/20
     expect(celeObiektow(ids, o4.wspObiekty)).toMatchObject({ cel: 20, redukcja: 5, maxOdpuszczen: 5 });
-    const o7 = obecnosc([urlop('2026-12-14', '2026-12-22')], '2026-12'); // 14–18, 21, 22 = 7 dni
-    expect([o7.wsp, o7.wspObiekty]).toEqual([0.75, 0.65]);
+    const o7 = obecnosc([urlop('2026-12-14', '2026-12-22')], '2026-12'); // 7 dni
     const c = celeObiektow(ids, o7.wspObiekty, [1, 2, 99]);
-    expect([c.cel, c.redukcja, c.maxOdpuszczen, c.odpuszczone, c.doWyboru]).toEqual([16.25, 8.75, 8, [1, 2], 6]);
-    expect(brakiObiektow(c, 15)).toBe(1.25);
-    expect(brakiObiektow(c, 17)).toBe(0);
+    expect([c.dokladnie, c.cel, c.redukcja, c.maxOdpuszczen, c.odpuszczone, c.doWyboru]).toEqual([16.25, 16, 9, 9, [1, 2], 7]);
+    expect(celeObiektow(ids, 1 - 9 / 20)).toMatchObject({ dokladnie: 13.75, cel: 13, redukcja: 12 }); // 9 dni
+    expect(celeObiektow(ids, 1 - 10 / 20)).toMatchObject({ dokladnie: 12.5, cel: 12, redukcja: 13 }); // 10 dni
+    expect(brakiObiektow(c, 15)).toBe(1);
     expect(celeObiektow(ids, 1).redukcja).toBe(0);
   });
   it('tempo pomija dni wolne', () => {

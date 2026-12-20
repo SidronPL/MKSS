@@ -121,7 +121,7 @@ export function Kontrole(ctx: Ctx) {
       {widok === 'obiekty' && <Obiekty ctx={ctx} m={m} odswiez={odswiez} sp={sp} />}
       {widok === 'sprawy' && <Sprawy ctx={ctx} cfg={m.config} sp={sp} />}
       {widok === 'wyjasnij' && <Wyjasnij ctx={ctx} m={m} odswiez={odswiez} />}
-      {widok === 'plan' && <Plan ctx={ctx} m={m} sp={sp} />}
+      {widok === 'plan' && <Plan ctx={ctx} m={m} sp={sp} mag={mag} />}
       {widok === 'czas' && <Czas m={m} />}
       {widok === 'statystyki' && <Statystyki okres={okres} okresy={okresy} wersja={wersja} />}
       {widok === 'historia' && <Historia okresy={okresy} wersja={wersja} wybierz={(o) => { setOkres(o); setWidok('normy'); }} />}
@@ -484,7 +484,7 @@ function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: 
 
 // ======================= PLAN =======================
 
-function Plan({ ctx, m, sp }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx }) {
+function Plan({ ctx, m, sp, mag }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx; mag: MagazynDane }) {
   const [start, setStart] = useState(poczatekTygodnia(dzisiaj()));
   const [instrukcja, setInstrukcja] = useState(false);
   const wolne = new Map<string, string>();
@@ -497,7 +497,8 @@ function Plan({ ctx, m, sp }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx }) {
   const odpOb = new Set(m.celeObiektow.odpuszczone);
   const p = planTygodnia({ ...m.wynik, obiekty: m.wynik.obiekty.filter((o) => !odpOb.has(o.idRof)) }, start, wolne);
   const tekst = tekstPlanu(p);
-  const wyd = wydarzeniaPlanu(p, sp.lista, sp.nazwa, dzisiaj());
+  const nazwaObMag = (id?: number) => (id === undefined ? '' : m.config.obiekty.find((o) => o.idRof === id)?.nazwaNotion ?? m.config.obiekty.find((o) => o.idRof === id)?.nazwaKrotka ?? String(id));
+  const wyd = wydarzeniaPlanu(p, sp.lista, sp.nazwa, dzisiaj(), mag.logistyka.filter(czyOtwartaLog).map((x) => ({ id: x.id, tytul: x.tytul, termin: x.termin, obiekt: nazwaObMag(x.idRof), rodzaj: RODZAJ_LOG[x.rodzaj].nazwa })));
   return (
     <>
       <div class="karta">

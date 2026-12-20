@@ -105,12 +105,13 @@ export function pozycjeObiektu(m: Magazyn, idRof: number): { logistyka: PozycjaL
 
 export function zmienStatusLog(p: PozycjaLog, status: StatusLog, teraz = new Date().toISOString()): PozycjaLog {
   if (p.status === status) return p;
-  return { ...p, status, zmienionoLokalnie: true, historia: [...p.historia, { kiedy: teraz, tekst: `${STATUS_LOG[p.status]} → ${STATUS_LOG[status]}` }] };
+  return { ...p, status, zmienionoLokalnie: true, historia: [...p.historia, { kiedy: teraz, tekst: `${STATUS_LOG[p.status]} → ${STATUS_LOG[status]}`, status }] };
 }
 
 export function zmienStatusMundur(z: ZamowienieMundur, status: StatusMundur, teraz = new Date().toISOString()): ZamowienieMundur {
   if (z.status === status) return z;
-  return { ...z, status, zmienionoLokalnie: true, historia: [...z.historia, { kiedy: teraz, tekst: `${STATUS_MUNDUR[z.status]} → ${STATUS_MUNDUR[status]}` }] };
+  const dataZamowienia = z.dataZamowienia ?? (status === 'zamowione' ? teraz.slice(0, 10) : undefined); // data zamówienia w biurze – automatycznie przy zmianie
+  return { ...z, status, dataZamowienia, zmienionoLokalnie: true, historia: [...z.historia, { kiedy: teraz, tekst: `${STATUS_MUNDUR[z.status]} → ${STATUS_MUNDUR[status]}`, status }] };
 }
 
 export interface WynikScalenia {

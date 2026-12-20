@@ -25,7 +25,10 @@ function hash(s: string): string {
 
 const dataPl = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 
-export function wydarzeniaPlanu(p: PlanTygodnia, sprawy: Sprawa[], nazwaSprawy: (s: Sprawa) => string, dzis: string): Wydarzenie[] {
+/** Otwarta pozycja logistyki z terminem (bez danych osobowych – tytuł i obiekt). */
+export interface TerminLogistyki { id: string; tytul: string; termin?: string; obiekt: string; rodzaj: string }
+
+export function wydarzeniaPlanu(p: PlanTygodnia, sprawy: Sprawa[], nazwaSprawy: (s: Sprawa) => string, dzis: string, logistyka: TerminLogistyki[] = []): Wydarzenie[] {
   const w: Wydarzenie[] = [];
   const dodaj = (data: string, tytul: string, notatki: string, od?: string, doG?: string) => w.push({ uid: `war8-${data.replace(/-/g, '')}-${hash(tytul)}@rejon-war8`, data, tytul, notatki, od, do: doG });
   const naPlanie = new Set<string>();
@@ -49,6 +52,17 @@ export function wydarzeniaPlanu(p: PlanTygodnia, sprawy: Sprawa[], nazwaSprawy: 
     if (!(s.termin && s.termin >= p.od && s.termin <= p.do) && !po) continue;
     const data = s.termin && s.termin >= p.od ? s.termin : p.od;
     dodaj(data, `WAR8 ${po ? 'ZALEGŁE' : 'termin'}: ${nazwaSprawy(s)} – ${s.opis}`, `${RODZAJ[s.rodzaj].nazwa}${s.termin ? `, termin ${dataPl(s.termin)}` : ''}${naPlanie.has(s.id) ? ' (obiekt jest też na trasie w tym tygodniu)' : ''}`);
+  }
+  // terminy logistyki (otwarte) w zakresie tygodnia + zaległe na pierwszy dzień
+  const byly = new Set<string>();
+  for (const l of logistyka) {
+    if (!l.termin) continue;
+    const kl = `${l.termin}|${l.obiekt}|${l.rodzaj}`;
+    if (byly.has(kl)) continue; // ten sam obiekt i rodzaj tego dnia – jedno wydarzenie
+    byly.add(kl);
+    const po = l.termin < dzis;
+    if (!(l.termin >= p.od && l.termin <= p.do) && !po) continue;
+    dodaj(l.termin >= p.od ? l.termin : p.od, `WAR8 ${po ? 'ZALEGŁE' : 'termin'} logistyka: ${l.obiekt ? `${l.obiekt} – ` : ''}${l.rodzaj.toLowerCase()}`, `Termin ${dataPl(l.termin)}. Szczegóły w aplikacji (Magazyn).`);
   }
   return w.sort((a, b) => a.data.localeCompare(b.data) || (a.od ?? '').localeCompare(b.od ?? ''));
 }

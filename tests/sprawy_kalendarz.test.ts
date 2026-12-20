@@ -75,3 +75,19 @@ describe('kalendarz', () => {
     expect(JSON.parse(decodeURIComponent(u.split('&text=')[1]))).toEqual(JSON.parse(j));
   });
 });
+
+describe('kalendarz: terminy logistyki', () => {
+  it('termin w tygodniu i zaległy; bez tytułu (może zawierać nazwisko)', () => {
+    const plan = { od: '2026-12-21', do: '2026-12-27', dni: [] } as unknown as Parameters<typeof wydarzeniaPlanu>[0];
+    const w = wydarzeniaPlanu(plan, [], () => '', '2026-12-21', [
+      { id: '1', tytul: 'OBJ - Klucze - Jan Kowalski', termin: '2026-12-23', obiekt: 'OBJ', rodzaj: 'Dostarczyć na obiekt' },
+      { id: '2', tytul: 'x', termin: '2026-12-10', obiekt: 'OBJ2', rodzaj: 'Odebrać z obiektu' },
+      { id: '3', tytul: 'y', termin: '2027-01-10', obiekt: 'OBJ3', rodzaj: 'Odebrać z obiektu' },
+    ]);
+    expect(w.map((e) => [e.data, e.tytul])).toEqual([
+      ['2026-12-21', 'WAR8 ZALEGŁE logistyka: OBJ2 – odebrać z obiektu'],
+      ['2026-12-23', 'WAR8 termin logistyka: OBJ – dostarczyć na obiekt'],
+    ]);
+    expect(JSON.stringify(w)).not.toContain('Kowalski');
+  });
+});
