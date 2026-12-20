@@ -70,6 +70,12 @@ describe('Notion vs ROF', () => {
     expect(s.kwalifikowani).toBeUndefined();
     expect(stanKadrowy(a, 1).studenci).toBeUndefined();
   });
+  it('PESEL: dopasowanie karty po PESEL i alert przy różnicy', () => {
+    const zPeselem = [{ nazwa: 'Inne Nazwisko', zwolniony: false, obiektGlownyIdRof: 1, pesel: 'p1' }, { nazwa: 'Ewa Nowak', zwolniony: false, obiektGlownyIdRof: 1, pesel: 'p9' }] as NotionPracownik[];
+    const al = rozbieznosciNotion(a, zPeselem, cfg, (id) => String(id));
+    expect(al.filter((x) => x.kod === 'NOTION_PESEL_ROZNY').map((x) => x.pesel)).toEqual(['p2']);
+    expect(al.some((x) => x.pesel === 'p1' && x.kod.startsWith('NOTION_OB_GL'))).toBe(false);
+  });
   it('osoby z Notion przypisane do obiektu (z Id Rof połączonym)', () => {
     expect(ludzieObiektuNotion(ludzie, cfg, 2).map((n) => n.nazwa)).toEqual(['Ewa Nowak', 'Ola Kot']);
   });

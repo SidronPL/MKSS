@@ -1,4 +1,5 @@
 // Logika aplikacji ponad magazynem: import plików, przeliczenia, decyzje alertów, wykazy.
+import { normalizujPesel } from '../core/pesel';
 import type { Sprawa } from '../core/sprawy';
 import { ustawDK } from '../core/etykiety';
 import { czytajRof, okresZDaty, sha256 } from '../core/rof';
@@ -88,7 +89,7 @@ export type WynikImportu =
   | { rodzaj: 'rof'; okres: string; nadpisano: boolean; wiersze: number }
   | { rodzaj: 'duplikat'; okres: string }
   | { rodzaj: 'lista'; okres: string; lista: 'STU-IZP' | 'ORZECZENI'; pozycje: number }
-  | { rodzaj: 'start'; obiekty: number; pracownicy: number; kartyObiektow: number; logistyka: number; mundury: number; nowe: number; zaktualizowane: number; pominieteZmienione: number }
+  | { rodzaj: 'start'; pesele: { z: number; dopelnione: number; bledne: string[] }; obiekty: number; pracownicy: number; kartyObiektow: number; logistyka: number; mundury: number; nowe: number; zaktualizowane: number; pominieteZmienione: number }
   | { rodzaj: 'migracja'; miesiace: string[]; wpisow: number; znacznikow: number; notatek: number; pominieto: number }
   | { rodzaj: 'erps'; okresy: string[]; nowych: number; wierszy: number; bledow: number; normowych: number }
   | { rodzaj: 'potwierdz-nadpisanie'; okres: string; plik: string };
@@ -104,7 +105,19 @@ export async function importujPlik(f: File, opcje: { nadpisz?: boolean; okresLis
     const cfg = await wczytajConfig();
     const nowy: Config = { ...cfg, ...j.config };
     await zapiszConfig(nowy);
-    if (Array.isArray(j.notionPracownicy)) await db.zapisz('notion', j.notionPracownicy);
+    const pesele = { z: 0, dopelnione: 0, bledne: [] as string[] };
+    if (Array.isArray(j.notionPracownicy)) {
+      const ludzie = (j.notionPracownicy as NotionPracownik[]).map((n) => {
+        if (n.pesel === undefined || n.pesel === null || String(n.pesel).trim() === '') return { ...n, pesel: undefined, peselUwaga: undefined };
+        const p = normalizujPesel(String(n.pesel));
+        pesele.z++;
+        if (p.uzupelniony) pesele.dopelnione++;
+        if (!p.poprawny) pesele.bledne.push(n.nazwa);
+        const peselUwaga = !p.poprawny ? `PESEL do sprawdzenia: ${p.blad} (w Notion: ${p.raw})` : p.uzupelniony ? `w Notion zapisany bez wiodących zer (${p.raw}) – dopełniono, suma kontrolna poprawna` : undefined;
+        return { ...n, pesel: p.pesel, peselUwaga };
+      });
+      await db.zapisz('notion', ludzie);
+    }
     if (Array.isArray(j.notionObiekty)) await db.zapisz('notionObiekty', j.notionObiekty);
     let sc = { nowe: 0, zaktualizowane: 0, pominieteZmienione: 0 };
     if (j.magazyn) {
@@ -113,7 +126,7 @@ export async function importujPlik(f: File, opcje: { nadpisz?: boolean; okresLis
       sc = w;
     }
     return {
-      rodzaj: 'start', obiekty: nowy.obiekty.length, pracownicy: j.notionPracownicy?.length ?? 0, kartyObiektow: j.notionObiekty?.length ?? 0,
+      rodzaj: 'start', pesele, obiekty: nowy.obiekty.length, pracownicy: j.notionPracownicy?.length ?? 0, kartyObiektow: j.notionObiekty?.length ?? 0,
       logistyka: j.magazyn?.logistyka?.length ?? 0, mundury: j.magazyn?.mundury?.length ?? 0, nowe: sc.nowe, zaktualizowane: sc.zaktualizowane, pominieteZmienione: sc.pominieteZmienione,
     };
   }

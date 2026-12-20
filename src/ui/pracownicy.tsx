@@ -46,6 +46,7 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
   const [pom, setPom] = useState<FiltrPom>('');
   const [zwolnieni, setZwolnieni] = useState(false);
   const [otwarty, setOtwarty] = useState<string | undefined>();
+  const [pokazPesel, setPokazPesel] = useState<string | undefined>();
   if (!d) return <div class="karta">…</div>;
   if (!d.ludzie.length) return <div class="karta"><h2>Brak kart pracowników</h2><p>Zaimportuj plik konfiguracja_start.json (Więcej → Import).</p></div>;
   const m = ctx.miesiac;
@@ -56,7 +57,7 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
     .filter((n) => !auto || n.auto)
     .filter((n) => !pom || n.pomocnik === pom)
     .filter((n) => !obiekt || (obiekt === 'brak' ? idOb(n) === undefined : String(idOb(n)) === obiekt))
-    .filter((n) => !q || klucz(`${n.nazwa} ${n.obiektGlownyNotion} ${n.pomocnikObiekty}`).includes(q))
+    .filter((n) => !q || (klucz(`${n.nazwa} ${n.obiektGlownyNotion} ${n.pomocnikObiekty}`).includes(q) || (/^\d{4,}$/.test(szukaj.trim()) && !!n.pesel?.includes(szukaj.trim()))))
     .sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
   const obiektyZLudzmi = [...new Set(d.ludzie.map(idOb).filter((x): x is number => x !== undefined))]
     .map((id) => d.cfg.obiekty.find((o) => o.idRof === id))
@@ -65,7 +66,7 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
-      <input class="szukaj" type="search" placeholder="Szukaj: nazwisko, obiekt" value={szukaj} onInput={(e) => setSzukaj((e.target as HTMLInputElement).value)} />
+      <input class="szukaj" type="search" placeholder="Szukaj: nazwisko, obiekt, PESEL" value={szukaj} onInput={(e) => setSzukaj((e.target as HTMLInputElement).value)} />
       <div class="formularz" style={{ margin: 0 }}>
         <select value={obiekt} onChange={(e) => setObiekt((e.target as HTMLSelectElement).value)}>
           <option value="">Obiekt główny: wszystkie</option>
@@ -100,6 +101,13 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
             {n.pomocnikObiekty && <p class="drobny">➕ {n.pomocnikObiekty}</p>}
             {roz && (
               <div onClick={(e) => e.stopPropagation()}>
+                <p class="drobny">
+                  PESEL: {n.pesel ? (pokazPesel === n.nazwa ? <b>{n.pesel}</b> : '•••••••' + n.pesel.slice(-4)) : 'brak na karcie Notion'}
+                  {n.pesel && <button class="przycisk maly" style={{ marginLeft: 8 }} onClick={() => setPokazPesel(pokazPesel === n.nazwa ? undefined : n.nazwa)}>{pokazPesel === n.nazwa ? 'ukryj' : 'pokaż'}</button>}
+                  {n.pesel && pokazPesel === n.nazwa && <button class="przycisk maly" style={{ marginLeft: 8 }} onClick={() => navigator.clipboard?.writeText(n.pesel!)}>kopiuj</button>}
+                </p>
+                {n.peselUwaga && <p class="drobny" style={{ color: 'var(--ostrz, #b45309)' }}>⚠ {n.peselUwaga}</p>}
+                {os && n.pesel && os.pesel !== n.pesel && <p class="drobny" style={{ color: 'var(--ostrz, #b45309)' }}>⚠ PESEL w ROF inny niż na karcie Notion</p>}
                 {n.stanowisko && <p class="drobny">Stanowisko: {n.stanowisko}</p>}
                 {n.uwagi && <p class="drobny">Uwagi: {n.uwagi}</p>}
                 <p class="drobny">Rozmiary: {tekstRozmiarow(n.rozmiary) || 'brak na karcie'}</p>

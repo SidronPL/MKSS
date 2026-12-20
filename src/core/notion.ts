@@ -10,7 +10,11 @@ export function nadrzedny(a: Analiza | undefined, idRof: number | undefined): nu
 }
 
 /** Karta Notion dla osoby z ROF: dopasowanie po imieniu i nazwisku (kolejność bez znaczenia). */
-export function kartaNotion(ludzie: NotionPracownik[], o: Pick<Osoba, 'nazwa'>): NotionPracownik | undefined {
+export function kartaNotion(ludzie: NotionPracownik[], o: Pick<Osoba, 'nazwa'> & { pesel?: string }): NotionPracownik | undefined {
+  if (o.pesel) {
+    const zPeselu = ludzie.find((n) => n.pesel === o.pesel);
+    if (zPeselu) return zPeselu;
+  }
   const k = kluczOsoby(o.nazwa);
   return ludzie.find((n) => kluczOsoby(n.nazwa) === k);
 }
@@ -30,9 +34,15 @@ export function idRofNotion(n: NotionPracownik, cfg: Config): number | undefined
 export function rozbieznosciNotion(a: Analiza, ludzie: NotionPracownik[], cfg: Config, nazwaOb: (idRof?: number) => string): Alert[] {
   const alerty: Alert[] = [];
   if (!ludzie.length) return alerty;
+  const maPesele = ludzie.some((n) => n.pesel); // stary plik bez PESEL – nie zgłaszamy braków
   for (const o of Object.values(a.osoby)) {
     const n = kartaNotion(ludzie, o);
     if (!n) continue; // brak karty – osobny temat (nowa osoba), nie rozbieżność
+    if (n.pesel && n.pesel !== o.pesel) {
+      alerty.push({ id: `NOTION_PESEL:${o.pesel}`, kod: 'NOTION_PESEL_ROZNY', poziom: 'ostrzezenie', blokujeWykazy: false, pesel: o.pesel, opis: `${o.nazwa}: PESEL na karcie Notion (${n.pesel}) inny niż w ROF (${o.pesel}). Sprawdź, który jest poprawny – aplikacja niczego nie zmienia.` });
+    } else if (!n.pesel && maPesele) {
+      alerty.push({ id: `NOTION_PESEL_BRAK:${o.pesel}`, kod: 'NOTION_PESEL_BRAK', poziom: 'info', blokujeWykazy: false, pesel: o.pesel, opis: `${o.nazwa}: karta Notion bez PESEL (dopasowano po nazwisku).` });
+    }
     if (n.zwolniony && o.rbg > 0) {
       alerty.push({ id: `NOTION_ZWOLNIONY:${o.pesel}`, kod: 'NOTION_ZWOLNIONY_W_ROF', poziom: 'ostrzezenie', blokujeWykazy: false, pesel: o.pesel, opis: `${o.nazwa}: w Notion oznaczony(a) jako zwolniony(a), a w ROF ma ${o.rbg} h w tym miesiącu.` });
     }

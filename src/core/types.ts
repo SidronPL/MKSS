@@ -145,6 +145,8 @@ export interface NotionPracownik {
   pomocnikObiekty: string;
   zwolniony: boolean;
   telefon: string;
+  pesel?: string; // tekst 11 cyfr (dopełniony zerami przy imporcie); tylko lokalnie, w zaszyfrowanej bazie
+  peselUwaga?: string; // np. dopełniono zera / błędna suma kontrolna – ustawiane przy imporcie
   obiektGlownyNotion: string; // nazwa obiektu z relacji „Obiekt główny” (albo tekst „wg ROF”, gdy relacji brak)
   obiektGlownyIdRof?: number; // relacja „Obiekt główny” przełożona na Id Rof z konfiguracji
   stanowisko?: string;
