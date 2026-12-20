@@ -153,6 +153,8 @@ export interface NotionPracownik {
   stanowisko?: string;
   uwagi?: string;
   rozmiary?: RozmiaryOsoby;
+  kluczEdycji?: string; // klucz nakładki lokalnych edycji (ustawiany przy odczycie)
+  edytowano?: string[]; // pola zmienione w aplikacji (ustawiane przy odczycie)
 }
 
 /** Karta obiektu z Notion (tylko odczyt). Stan kadrowy to liczby wpisane w Notion – nie liczone przez aplikację. */
@@ -169,4 +171,6 @@ export interface NotionObiekt {
   dziennikSzkolen: boolean;
   uwagi?: string;
   stanKadrowy: { pracownicy?: number; zlecenie?: number; orzeczeniEtat?: number; studenci?: number; kwalifikowani?: number; stanNa?: string };
+  kluczEdycji?: string;
+  edytowano?: string[];
 }

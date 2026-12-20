@@ -9,7 +9,8 @@ import { nazwaPliku, zapiszWykaz } from '../core/excel';
 import { maskujPesel } from '../core/pesel';
 import { klucz, pasujeWzorzec } from '../core/text';
 import { ETYKIETY_POZIOMU, ETYKIETY_STATUSU, XLSX_MIME, fmt, indeksNotion, notionDla, zapiszPlik } from './util';
-import { ObiektyNotion, PracownicyNotion, StanKadrowyRof } from './pracownicy';
+import { ObiektyNotion, PracownicyNotion, StanKadrowyRof, useDaneNotion } from './pracownicy';
+import { FormularzPracownika } from './edycja';
 import { WERSJA, bladSekretu, ustawRodzajSekretu, type RodzajSekretu } from './App';
 
 // ======================= wspólne =======================
@@ -353,7 +354,19 @@ export function Ludzie(ctx: Ctx) {
 function KartaOsoby({ ctx, o, wstecz }: { ctx: Ctx; o: Osoba; wstecz: () => void }) {
   const m = ctx.miesiac!;
   const [pokazPesel, setPokazPesel] = useState(false);
+  const [edycja, setEdycja] = useState(false);
+  const dn = useDaneNotion(ctx.wersja);
   const n = notionDla(indeksNotion(m.notion), o);
+  if (edycja && dn) {
+    const karta = n ? dn.ludzie.find((x) => x.kluczEdycji === n.kluczEdycji) ?? n : undefined;
+    return (
+      <>
+        <button class="wstecz" onClick={() => setEdycja(false)}>‹ {o.nazwa}</button>
+        <FormularzPracownika n={karta ?? { nazwa: o.nazwa, pesel: o.pesel, auto: false, pomocnik: '', pomocnikObiekty: '', zwolniony: false, telefon: '', obiektGlownyNotion: '' }} nowa={!karta} cfg={dn.cfg} ludzie={dn.ludzie} magazyn={dn.magazyn}
+          anuluj={() => setEdycja(false)} gotowe={(t) => { setEdycja(false); ctx.setKomunikat(t); ctx.odswiez(); }} />
+      </>
+    );
+  }
   return (
     <>
       <button class="wstecz" onClick={wstecz}>‹ Ludzie</button>
@@ -367,7 +380,11 @@ function KartaOsoby({ ctx, o, wstecz }: { ctx: Ctx; o: Osoba; wstecz: () => void
             Notion: {n.auto ? 'auto' : 'bez auta'}{n.pomocnik ? ` · pomocnik (${n.pomocnik})` : ''}{n.zwolniony ? ' · ZWOLNIONY' : ''}{n.pomocnikObiekty ? ` · ${n.pomocnikObiekty}` : ''}
           </p>
         )}
-        {n?.telefon && <a class="przycisk" href={`tel:${n.telefon.replace(/\s/g, '')}`}>📞 {n.telefon}</a>}
+        <div class="rzad">
+          {n?.telefon && <a class="przycisk" href={`tel:${n.telefon.replace(/\s/g, '')}`}>📞 {n.telefon}</a>}
+          <button onClick={() => setEdycja(true)}>{n ? '✏️ Edytuj kartę pracownika' : '+ Utwórz kartę pracownika'}</button>
+        </div>
+        <p class="drobny">Godziny, stawki i obiekty z ROF są tylko do odczytu (źródło: eksport ROF).</p>
       </div>
       <div class="tabela-owijka">
         <table>

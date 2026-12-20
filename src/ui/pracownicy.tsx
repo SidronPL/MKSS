@@ -9,6 +9,7 @@ import { idRofNotion, kartaNotion, ludzieObiektuNotion, stanKadrowy } from '../c
 import { RODZAJ_LOG, STATUS_LOG, STATUS_MUNDUR, pozycjeObiektu, tekstRozmiarow, type Magazyn } from '../core/magazyn';
 import { czyOtwarta, sprawyObiektu, type Sprawa } from '../core/sprawy';
 import { ETYKIETY_STATUSU, fmt } from './util';
+import { FormularzObiektu, FormularzPracownika } from './edycja';
 
 function Chip({ aktywny, onClick, children }: { aktywny: boolean; onClick: () => void; children: preact.ComponentChildren }) {
   return <button class={`chip ${aktywny ? 'aktywny' : ''}`} onClick={onClick}>{children}</button>;
@@ -23,13 +24,14 @@ interface DaneNotion {
   obiekty: NotionObiekt[];
   magazyn: Magazyn;
   sprawy: Sprawa[];
+  edycjeCfg: Record<string, unknown>; // obiekty z lokalnie zmienionymi ustawieniami
 }
 
 export function useDaneNotion(wersja: number): DaneNotion | undefined {
   const [d, setD] = useState<DaneNotion | undefined>();
   useEffect(() => {
-    Promise.all([stan.wczytajConfig(), stan.wczytajNotion(), stan.wczytajNotionObiekty(), stan.wczytajMagazyn(), stan.wczytajSprawy()])
-      .then(([cfg, ludzie, obiekty, magazyn, sprawy]) => setD({ cfg, ludzie, obiekty, magazyn, sprawy }));
+    Promise.all([stan.wczytajConfig(), stan.wczytajNotion(), stan.wczytajNotionObiekty(), stan.wczytajMagazyn(), stan.wczytajSprawy(), stan.wczytajEdycje()])
+      .then(([cfg, ludzie, obiekty, magazyn, sprawy, e]) => setD({ cfg, ludzie, obiekty, magazyn, sprawy, edycjeCfg: e.obiektyCfg }));
   }, [wersja]);
   return d;
 }
@@ -47,6 +49,7 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
   const [zwolnieni, setZwolnieni] = useState(false);
   const [otwarty, setOtwarty] = useState<string | undefined>();
   const [pokazPesel, setPokazPesel] = useState<string | undefined>();
+  const [edytowany, setEdytowany] = useState<string | undefined>(); // nazwa karty albo '+' dla nowej
   if (!d) return <div class="karta">…</div>;
   if (!d.ludzie.length) return <div class="karta"><h2>Brak kart pracowników</h2><p>Zaimportuj plik konfiguracja_start.json (Więcej → Import).</p></div>;
   const m = ctx.miesiac;
@@ -66,6 +69,8 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
 
   return (
     <>
+      <button class="glowny" onClick={() => setEdytowany(edytowany === '+' ? undefined : '+')}>{edytowany === '+' ? 'Anuluj' : '+ Dodaj pracownika'}</button>
+      {edytowany === '+' && <FormularzPracownika cfg={d.cfg} ludzie={d.ludzie} magazyn={d.magazyn} anuluj={() => setEdytowany(undefined)} gotowe={(t) => { setEdytowany(undefined); ctx.setKomunikat(t); ctx.odswiez(); }} />}
       <input class="szukaj" type="search" placeholder="Szukaj: nazwisko, obiekt, PESEL" value={szukaj} onInput={(e) => setSzukaj((e.target as HTMLInputElement).value)} />
       <div class="formularz" style={{ margin: 0 }}>
         <select value={obiekt} onChange={(e) => setObiekt((e.target as HTMLSelectElement).value)}>
@@ -87,6 +92,7 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
         const roz = otwarty === n.nazwa;
         const mundury = d.magazyn.mundury.filter((z) => z.pracownik === n.nazwa && z.status !== 'wydane');
         return (
+          edytowany === n.nazwa ? <FormularzPracownika n={n} cfg={d.cfg} ludzie={d.ludzie} magazyn={d.magazyn} anuluj={() => setEdytowany(undefined)} gotowe={(t) => { setEdytowany(undefined); setOtwarty(undefined); ctx.setKomunikat(t); ctx.odswiez(); }} /> :
           <div class={`karta klik ${n.zwolniony ? 'wyszarz' : ''}`} onClick={() => setOtwarty(roz ? undefined : n.nazwa)}>
             <div class="rzad miedzy" style={{ margin: 0 }}>
               <b>{n.nazwa}{n.auto ? ' 🚗' : ''}</b>
@@ -96,6 +102,7 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
               {ob ? nazwaCfg(ob) : n.obiektGlownyNotion || 'brak obiektu głównego'}
               {n.pomocnik ? ` · pomocnik: ${n.pomocnik}` : ''}
               {n.zwolniony ? ' · zwolniony' : ''}
+              {n.edytowano ? ' · zmienione tutaj' : ''}
               {mundury.length ? ` · 👕 ${mundury.length} zam.` : ''}
             </p>
             {n.pomocnikObiekty && <p class="drobny">➕ {n.pomocnikObiekty}</p>}
@@ -113,7 +120,15 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
                 <p class="drobny">Rozmiary: {tekstRozmiarow(n.rozmiary) || 'brak na karcie'}</p>
                 {os && <p class="drobny">ROF: {os.typy.join('/') || 'brak typu'}{os.etat ? ' · etat' : ''}{os.niepelnospr ? ' · orzeczenie' : ''} · RBG {fmt(os.rbg)} h</p>}
                 {mundury.map((z) => <p class="drobny">👕 {z.elementy.join(', ')} – {STATUS_MUNDUR[z.status]}</p>)}
-                {n.telefon && <a class="przycisk maly" href={tel(n.telefon)}>📞 {n.telefon}</a>}
+                {n.edytowano && <p class="drobny">Zmienione w aplikacji: {n.edytowano.join(', ')}</p>}
+                <div class="rzad">
+                  {n.telefon && <a class="przycisk maly" href={tel(n.telefon)}>📞 {n.telefon}</a>}
+                  <button class="przycisk maly" onClick={() => setEdytowany(n.nazwa)}>✏️ Edytuj</button>
+                  {n.edytowano && n.kluczEdycji && <button class="przycisk maly" onClick={async () => {
+                    if (!confirm(n.kluczEdycji!.startsWith('nowy:') ? `Usunąć kartę ${n.nazwa} dodaną w aplikacji?` : `Cofnąć zmiany i wrócić do danych z Notion dla ${n.nazwa}?`)) return;
+                    await stan.przywrocPracownika(n.kluczEdycji!); ctx.odswiez();
+                  }}>{n.kluczEdycji.startsWith('nowy:') ? 'Usuń kartę' : '↺ Wersja z Notion'}</button>}
+                </div>
               </div>
             )}
           </div>
@@ -132,10 +147,17 @@ export function SekcjaNotionObiektu({ d, idRof, ctx }: { d: DaneNotion; idRof: n
   const karta = d.obiekty.find((o) => o.idRof === idRof || (cfg?.notionUrl && cfg.notionUrl.replace(/-/g, '').includes(o.id.replace(/-/g, ''))));
   const mag = pozycjeObiektu(d.magazyn, idRof);
   const sprawy = sprawyObiektu(d.sprawy, idRof).filter(czyOtwarta);
+  const [edycja, setEdycja] = useState(false);
+  const trasy = [...new Set(d.cfg.obiekty.map((o) => o.trasa ?? '').filter(Boolean))].sort();
+  if (edycja && cfg) return <FormularzObiektu idRof={idRof} cfg={cfg} karta={karta} trasy={trasy} anuluj={() => setEdycja(false)} gotowe={(t) => { setEdycja(false); ctx.setKomunikat(t); ctx.odswiez(); }} />;
+  const zmienione = !!karta?.edytowano || !!d.edycjeCfg[String(idRof)];
   return (
     <>
       <div class="karta">
-        <h3>Karta obiektu (Notion)</h3>
+        <div class="rzad miedzy" style={{ margin: 0 }}>
+          <h3>Karta obiektu{zmienione ? ' (zmienione tutaj)' : ' (Notion)'}</h3>
+          {cfg && <button class="przycisk maly" onClick={() => setEdycja(true)}>✏️ Edytuj</button>}
+        </div>
         {!karta && <p class="drobny">Brak karty w imporcie z Notion.</p>}
         {karta?.adres && <p>{karta.adres}</p>}
         <p class="drobny">
@@ -156,7 +178,14 @@ export function SekcjaNotionObiektu({ d, idRof, ctx }: { d: DaneNotion; idRof: n
             {karta.uwagi && <p class="drobny">Uwagi: {karta.uwagi}</p>}
           </>
         )}
-        {cfg?.notionUrl && <a class="przycisk maly" href={cfg.notionUrl} target="_blank" rel="noopener">Karta w Notion</a>}
+        {karta && karta.stanKadrowy && (karta.edytowano?.includes('stanKadrowy')) && <p class="drobny">Stan kadrowy (wpisany): pracownicy {karta.stanKadrowy.pracownicy ?? '–'}, zlecenie {karta.stanKadrowy.zlecenie ?? '–'}, orzecz. etat {karta.stanKadrowy.orzeczeniEtat ?? '–'}, studenci {karta.stanKadrowy.studenci ?? '–'}, kwalifik. {karta.stanKadrowy.kwalifikowani ?? '–'}</p>}
+        <div class="rzad">
+          {cfg?.notionUrl && <a class="przycisk maly" href={cfg.notionUrl} target="_blank" rel="noopener">Karta w Notion</a>}
+          {zmienione && <button class="przycisk maly" onClick={async () => {
+            if (!confirm('Cofnąć zmiany obiektu wprowadzone w aplikacji i wrócić do danych z importu Notion?')) return;
+            await stan.przywrocObiekt(idRof, karta?.kluczEdycji); ctx.odswiez();
+          }}>↺ Wersja z Notion</button>}
+        </div>
       </div>
       {(mag.logistyka.length > 0 || mag.mundury.length > 0 || sprawy.length > 0) && (
         <div class="karta">

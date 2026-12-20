@@ -12,6 +12,7 @@ export type KluczDanych =
   | 'config'
   | 'nieobecnosci' // moje urlopy / L4 / inne wolne (zakresy dat)
   | 'notion'
+  | 'edycje' // lokalne zmiany kart pracowników i obiektów (nakładka na Notion)
   | 'decyzje' // decyzje dla alertów
   | `rof:${string}` // wiersze ROF danego okresu
   | `lista:${string}:${'STU-IZP' | 'ORZECZENI'}` // lista bazowa / wygenerowana na okres

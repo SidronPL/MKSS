@@ -69,6 +69,7 @@ function Kolejka({ d, nazwaOb, zapisz, kopiuj }: P) {
     .filter((p) => !obiekt || String(p.idRof) === obiekt);
   const obiekty = [...new Set(d.magazyn.logistyka.map((p) => p.idRof).filter((x): x is number => x !== undefined))];
   const ustaw = (p: PozycjaLog) => zapisz({ ...d.magazyn, logistyka: d.magazyn.logistyka.map((x) => (x.id === p.id ? p : x)) });
+  const usun = async (p: PozycjaLog) => { if (confirm(`Usunąć pozycję: ${p.tytul}?`)) await zapisz({ ...d.magazyn, logistyka: d.magazyn.logistyka.filter((x) => x.id !== p.id) }); };
   return (
     <>
       <div class="rzad">
@@ -87,14 +88,21 @@ function Kolejka({ d, nazwaOb, zapisz, kopiuj }: P) {
           {obiekty.map((id) => <option value={String(id)}>{nazwaOb(id)}</option>)}
         </select>
       </div>
-      {lista.map((p) => <KartaLog p={p} d={d} nazwaOb={nazwaOb} ustaw={ustaw} />)}
+      {lista.map((p) => <KartaLog key={p.id} p={p} d={d} nazwaOb={nazwaOb} ustaw={ustaw} usun={usun} />)}
       {lista.length === 0 && <div class="karta">Brak pozycji.</div>}
     </>
   );
 }
 
-function KartaLog({ p, d, nazwaOb, ustaw }: { p: PozycjaLog; d: Dane; nazwaOb: P['nazwaOb']; ustaw: (p: PozycjaLog) => void }) {
+function KartaLog({ p, d, nazwaOb, ustaw, usun }: { p: PozycjaLog; d: Dane; nazwaOb: P['nazwaOb']; ustaw: (p: PozycjaLog) => void; usun: (p: PozycjaLog) => void }) {
   const [otw, setOtw] = useState(false);
+  const [edycja, setEdycja] = useState(false);
+  if (edycja) return (
+    <div onClick={(e) => e.stopPropagation()}>
+      <FormularzLog d={d} edytuj={p} zapisz={(n) => { ustaw(n); setEdycja(false); }} />
+      <button onClick={() => setEdycja(false)}>Anuluj edycję</button>
+    </div>
+  );
   const sprawy = p.idRof !== undefined ? sprawyObiektu(d.sprawy, p.idRof).filter(czyOtwarta) : [];
   const nast = KOLEJNOSC_LOG[KOLEJNOSC_LOG.indexOf(p.status) + 1];
   return (
@@ -118,29 +126,43 @@ function KartaLog({ p, d, nazwaOb, ustaw }: { p: PozycjaLog; d: Dane; nazwaOb: P
             {KOLEJNOSC_LOG.map((s) => <option value={s}>{STATUS_LOG[s]}</option>)}
           </select>
           {p.historia.slice(-3).map((h) => <p class="drobny">{dm(h.kiedy.slice(0, 10))} {h.tekst}</p>)}
+          <div class="rzad">
+            <button onClick={() => setEdycja(true)}>✏️ Edytuj</button>
+            <button class="niebezpieczny" onClick={() => usun(p)}>Usuń</button>
+          </div>
         </div>
       )}
     </div>
   );
 }
 
-function FormularzLog({ d, zapisz, urlop }: { d: Dane; zapisz: (p: PozycjaLog) => void; urlop?: boolean }) {
-  const [rodzaj, setRodzaj] = useState<RodzajLog>(urlop ? 'odebrac' : 'zamowic');
-  const [idRof, setIdRof] = useState('');
-  const [przedmioty, setPrzedmioty] = useState<string[]>(urlop ? [URLOP] : []);
-  const [ilosc, setIlosc] = useState('');
-  const [termin, setTermin] = useState('');
-  const [pilne, setPilne] = useState(false);
-  const [pracownik, setPracownik] = useState('');
-  const [uwagi, setUwagi] = useState('');
-  const [od, setOd] = useState('');
-  const [doD, setDoD] = useState('');
+function FormularzLog({ d, zapisz, urlop: urlopP, edytuj }: { d: Dane; zapisz: (p: PozycjaLog) => void; urlop?: boolean; edytuj?: PozycjaLog }) {
+  const urlop = urlopP || (!!edytuj && czyUrlop(edytuj));
+  const [rodzaj, setRodzaj] = useState<RodzajLog>(edytuj?.rodzaj ?? (urlop ? 'odebrac' : 'zamowic'));
+  const [idRof, setIdRof] = useState(edytuj?.idRof !== undefined ? String(edytuj.idRof) : '');
+  const [przedmioty, setPrzedmioty] = useState<string[]>(edytuj?.przedmioty ?? (urlop ? [URLOP] : []));
+  const [ilosc, setIlosc] = useState(edytuj?.ilosc !== undefined ? String(edytuj.ilosc) : '');
+  const [termin, setTermin] = useState(edytuj?.termin ?? '');
+  const [pilne, setPilne] = useState(edytuj?.pilne ?? false);
+  const [pracownik, setPracownik] = useState(edytuj?.pracownik ?? '');
+  const [uwagi, setUwagi] = useState(edytuj?.uwagi ?? '');
+  const [od, setOd] = useState(edytuj?.urlopOd ?? '');
+  const [doD, setDoD] = useState(edytuj?.urlopDo ?? '');
+  const [tytul, setTytul] = useState(edytuj?.tytul ?? '');
   const obiekty = [...d.cfg.obiekty].sort((a, b) => nazwaCfg(a).localeCompare(nazwaCfg(b), 'pl'));
   const ludzie = d.ludzie.filter((n) => !n.zwolniony && (!idRof || String(idRofNotion(n, d.cfg)) === idRof));
   const przelacz = (x: string) => setPrzedmioty(przedmioty.includes(x) ? przedmioty.filter((y) => y !== x) : [...przedmioty, x]);
-  const ok = !!idRof && przedmioty.length > 0;
+  const ok = (!!idRof || (!!edytuj && !!edytuj.obiektTekst)) && (przedmioty.length > 0 || !!edytuj);
   const dodaj = () => {
     const ob = d.cfg.obiekty.find((o) => String(o.idRof) === idRof);
+    if (edytuj) {
+      zapisz({
+        ...edytuj, tytul: tytul.trim() || edytuj.tytul, rodzaj, pilne, przedmioty, ilosc: ilosc ? Number(ilosc.replace(',', '.')) : undefined, termin: termin || undefined,
+        urlopOd: od || undefined, urlopDo: doD || undefined, idRof: idRof ? Number(idRof) : edytuj.idRof, pracownik: pracownik || undefined, uwagi: uwagi || undefined,
+        zmienionoLokalnie: true, historia: [...edytuj.historia, { kiedy: new Date().toISOString(), tekst: 'Edycja pozycji' }],
+      });
+      return;
+    }
     zapisz({
       id: noweId(), tytul: `${nazwaCfg(ob)} - ${przedmioty.join(', ')}${pracownik ? ` - ${pracownik}` : ''}`, rodzaj, status: 'do_zrobienia', pilne, przedmioty,
       ilosc: ilosc ? Number(ilosc) : undefined, termin: termin || undefined, urlopOd: od || undefined, urlopDo: doD || undefined, idRof: Number(idRof),
@@ -156,13 +178,15 @@ function FormularzLog({ d, zapisz, urlop }: { d: Dane; zapisz: (p: PozycjaLog) =
         <option value="">– obiekt –</option>
         {obiekty.map((o) => <option value={String(o.idRof)}>{nazwaCfg(o)}</option>)}
       </select>
+      {edytuj && <input placeholder="Tytuł" value={tytul} onInput={(e) => setTytul((e.target as HTMLInputElement).value)} />}
       {!urlop && (
         <div class="filtry" style={{ flexWrap: 'wrap' }}>
-          {PRZEDMIOTY.filter((x) => x !== URLOP).map((x) => <Chip aktywny={przedmioty.includes(x)} onClick={() => przelacz(x)}>{x}</Chip>)}
+          {[...PRZEDMIOTY, ...przedmioty.filter((x) => !PRZEDMIOTY.includes(x))].filter((x) => x !== URLOP).map((x) => <Chip aktywny={przedmioty.includes(x)} onClick={() => przelacz(x)}>{x}</Chip>)}
         </div>
       )}
       <select value={pracownik} onChange={(e) => setPracownik((e.target as HTMLSelectElement).value)}>
         <option value="">– pracownik (opcjonalnie) –</option>
+        {pracownik && !ludzie.some((n) => n.nazwa === pracownik) && <option value={pracownik}>{pracownik}</option>}
         {ludzie.map((n) => <option value={n.nazwa}>{n.nazwa}</option>)}
       </select>
       {urlop ? (
@@ -178,7 +202,7 @@ function FormularzLog({ d, zapisz, urlop }: { d: Dane; zapisz: (p: PozycjaLog) =
       )}
       <input placeholder="Uwagi (np. rozmiary)" value={uwagi} onInput={(e) => setUwagi((e.target as HTMLInputElement).value)} />
       <label class="rzad"><input type="checkbox" checked={pilne} onChange={() => setPilne(!pilne)} /> Pilne</label>
-      <button class="glowny" disabled={!ok} onClick={dodaj}>Dodaj</button>
+      <button class="glowny" disabled={!ok} onClick={dodaj}>{edytuj ? 'Zapisz zmiany' : 'Dodaj'}</button>
       {!ok && <p class="drobny">Wybierz obiekt{urlop ? '' : ' i co najmniej jeden przedmiot'}.</p>}
     </div>
   );
@@ -353,12 +377,13 @@ function Urlopy({ d, nazwaOb, zapisz }: P) {
   const [nowa, setNowa] = useState(false);
   const lista = sortujLog(d.magazyn.logistyka.filter(czyUrlop), dzis());
   const ustaw = (p: PozycjaLog) => zapisz({ ...d.magazyn, logistyka: d.magazyn.logistyka.map((x) => (x.id === p.id ? p : x)) });
+  const usun = async (p: PozycjaLog) => { if (confirm(`Usunąć pozycję: ${p.tytul}?`)) await zapisz({ ...d.magazyn, logistyka: d.magazyn.logistyka.filter((x) => x.id !== p.id) }); };
   return (
     <>
       <p class="drobny">W Notion wnioski urlopowe to pozycje bazy Obiekty Logistyka z przedmiotem „Wnioski urlopowe” (osobnej bazy „Wnioski Urlopowe” nie ma).</p>
       <button class="glowny" onClick={() => setNowa(!nowa)}>{nowa ? 'Anuluj' : '+ Wniosek urlopowy'}</button>
       {nowa && <FormularzLog d={d} urlop zapisz={async (p) => { await zapisz({ ...d.magazyn, logistyka: [...d.magazyn.logistyka, p] }); setNowa(false); }} />}
-      {lista.map((p) => <KartaLog p={p} d={d} nazwaOb={nazwaOb} ustaw={ustaw} />)}
+      {lista.map((p) => <KartaLog key={p.id} p={p} d={d} nazwaOb={nazwaOb} ustaw={ustaw} usun={usun} />)}
       {lista.length === 0 && <div class="karta">Brak wniosków.</div>}
     </>
   );

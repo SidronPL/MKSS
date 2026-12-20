@@ -6,7 +6,8 @@ import { czytajRof, okresZDaty, sha256 } from '../core/rof';
 import { analizuj, snapshot, type Analiza, type Snapshot } from '../core/analiza';
 import { wykazOrzeczeni, wykazStuIzp, type Wykaz } from '../core/wykazy';
 import { czytajListe, MIESIACE } from '../core/excel';
-import { DEFAULT_CONFIG, type AlertDecision, type Config, type NotionObiekt, type NotionPracownik, type PozycjaListy, type RofRow } from '../core/types';
+import { DEFAULT_CONFIG, type AlertDecision, type Config, type NotionObiekt, type NotionPracownik, type ObiektConfig, type PozycjaListy, type RofRow } from '../core/types';
+import { pusteEdycje, roznica, zastosujCfg, zastosujObiekty, zastosujPracownikow, type Edycje } from '../core/edycje';
 import { pustyMagazyn, scalZNotion, type Magazyn } from '../core/magazyn';
 import { rozbieznosciNotion } from '../core/notion';
 import * as db from './db';
@@ -45,22 +46,86 @@ export function nazwaOkresuKrotka(okres: string): string {
   return `${MIESIACE[m - 1]} ${r}`;
 }
 
+async function wczytajConfigSurowy(): Promise<Config> {
+  return { ...DEFAULT_CONFIG, ...((await db.wczytaj<Config>('config')) ?? {}) };
+}
+
+/** Konfiguracja z nałożonymi lokalnymi edycjami obiektów. */
 export async function wczytajConfig(): Promise<Config> {
-  const c = { ...DEFAULT_CONFIG, ...((await db.wczytaj<Config>('config')) ?? {}) };
+  const c = zastosujCfg(await wczytajConfigSurowy(), await wczytajEdycje());
   ustawDK(c.drugiKierownik);
   return c;
 }
 
+/** Zapis konfiguracji; pola obiektów zmienione wcześniej w edycji karty dostają nową wartość także w nakładce. */
 export async function zapiszConfig(c: Config): Promise<void> {
+  const e = await wczytajEdycje();
+  let zm = false;
+  for (const [id, z] of Object.entries(e.obiektyCfg)) {
+    const o = c.obiekty.find((x) => String(x.idRof) === id) as Record<string, unknown> | undefined;
+    if (!o) continue;
+    for (const k of Object.keys(z)) {
+      const v = o[k] === undefined ? null : o[k];
+      if (JSON.stringify((z as Record<string, unknown>)[k]) !== JSON.stringify(v)) { (z as Record<string, unknown>)[k] = v; zm = true; }
+    }
+  }
+  if (zm) await db.zapisz('edycje', e);
   await db.zapisz('config', c);
 }
 
+export async function wczytajEdycje(): Promise<Edycje> {
+  return { ...pusteEdycje(), ...((await db.wczytaj<Edycje>('edycje')) ?? {}) };
+}
+
 export async function wczytajNotion(): Promise<NotionPracownik[]> {
-  return (await db.wczytaj<NotionPracownik[]>('notion')) ?? [];
+  return zastosujPracownikow((await db.wczytaj<NotionPracownik[]>('notion')) ?? [], await wczytajEdycje());
 }
 
 export async function wczytajNotionObiekty(): Promise<NotionObiekt[]> {
-  return (await db.wczytaj<NotionObiekt[]>('notionObiekty')) ?? [];
+  return zastosujObiekty((await db.wczytaj<NotionObiekt[]>('notionObiekty')) ?? [], await wczytajEdycje());
+}
+
+/** Zapisuje kartę pracownika jako zmiany względem importu z Notion (Notion bez zmian). */
+export async function zapiszPracownika(n: NotionPracownik): Promise<void> {
+  const e = await wczytajEdycje();
+  const k = n.kluczEdycji ?? `nowy:${Date.now().toString(36)}`;
+  const baza = k.startsWith('nowy:') ? undefined : ((await db.wczytaj<NotionPracownik[]>('notion')) ?? []).find((x) => (x.id ? x.id : `nazwa:${x.nazwa}`) === k);
+  const z = roznica(baza, n);
+  if (Object.keys(z).length) e.pracownicy[k] = z;
+  else delete e.pracownicy[k];
+  await db.zapisz('edycje', e);
+}
+
+/** Cofa lokalne zmiany karty pracownika (wraca wersja z Notion); karta dodana w aplikacji jest usuwana. */
+export async function przywrocPracownika(klucz: string): Promise<void> {
+  const e = await wczytajEdycje();
+  delete e.pracownicy[klucz];
+  await db.zapisz('edycje', e);
+}
+
+/** Zapisuje kartę obiektu (pola Notion) i ustawienia obiektu (trasa, status, kontrola, min. godzin) jako nakładkę. */
+export async function zapiszObiekt(idRof: number, karta: NotionObiekt | undefined, cfgObiektu: ObiektConfig): Promise<void> {
+  const e = await wczytajEdycje();
+  if (karta) {
+    const k = karta.kluczEdycji ?? (karta.id && !karta.id.startsWith('rof:') ? karta.id : `rof:${idRof}`);
+    const baza = k.startsWith('rof:') ? undefined : ((await db.wczytaj<NotionObiekt[]>('notionObiekty')) ?? []).find((x) => x.id === k);
+    const z = roznica(baza, { ...karta, id: baza?.id ?? k, idRof: baza?.idRof ?? idRof });
+    if (Object.keys(z).length) e.obiekty[k] = z;
+    else delete e.obiekty[k];
+  }
+  const bazaCfg = (await wczytajConfigSurowy()).obiekty.find((o) => o.idRof === idRof);
+  const zc = roznica(bazaCfg, cfgObiektu);
+  if (Object.keys(zc).length) e.obiektyCfg[String(idRof)] = zc;
+  else delete e.obiektyCfg[String(idRof)];
+  await db.zapisz('edycje', e);
+}
+
+export async function przywrocObiekt(idRof: number, kluczKarty?: string): Promise<void> {
+  const e = await wczytajEdycje();
+  if (kluczKarty) delete e.obiekty[kluczKarty];
+  delete e.obiekty[`rof:${idRof}`];
+  delete e.obiektyCfg[String(idRof)];
+  await db.zapisz('edycje', e);
 }
 
 export async function wczytajMagazyn(): Promise<Magazyn> {
@@ -103,9 +168,9 @@ export async function importujPlik(f: File, opcje: { nadpisz?: boolean; okresLis
     const j = JSON.parse(new TextDecoder().decode(buf));
     if (j.format === 'rejon-war8-migracja') return importujMigracje(j);
     if (j.format !== 'rejon-war8-start') throw new Error('Nieznany plik JSON. Oczekiwano konfiguracji startowej Rejon WAR8.');
-    const cfg = await wczytajConfig();
+    const cfg = await wczytajConfigSurowy();
     const nowy: Config = { ...cfg, ...j.config };
-    await zapiszConfig(nowy);
+    await db.zapisz('config', nowy); // surowo: lokalne edycje obiektów zostają w nakładce
     const pesele = { z: 0, dopelnione: 0, bledne: [] as string[] };
     if (Array.isArray(j.notionPracownicy)) {
       const ludzie = (j.notionPracownicy as NotionPracownik[]).map((n) => {
