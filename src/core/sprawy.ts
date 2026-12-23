@@ -1,10 +1,12 @@
 // Sprawy przypięte do obiektów: zamówienia, usterki, rzeczy do przekazania. Nie zerują się co miesiąc –
 // wiszą do zamknięcia; zamknięte zostają w historii.
 
-export type RodzajSprawy = 'zamowienie' | 'usterka' | 'klient' | 'dokument' | 'przypomnienie' | 'inne';
+export type RodzajSprawy = 'kadra' | 'wyposazenie' | 'zamowienie' | 'usterka' | 'klient' | 'dokument' | 'przypomnienie' | 'inne';
 export type StatusSprawy = 'otwarta' | 'w_toku' | 'zalatwiona';
 
 export const RODZAJE: { id: RodzajSprawy; nazwa: string; ikona: string }[] = [
+  { id: 'kadra', nazwa: 'Brak kadrowy', ikona: '👥' },
+  { id: 'wyposazenie', nazwa: 'Brak wyposażenia', ikona: '🧰' },
   { id: 'zamowienie', nazwa: 'Zamówienie', ikona: '🛒' },
   { id: 'usterka', nazwa: 'Usterka / serwis', ikona: '🔧' },
   { id: 'klient', nazwa: 'Do przekazania klientowi', ikona: '🤝' },
@@ -34,6 +36,10 @@ export interface Sprawa {
   zamknieto?: string;
   historia: WpisHistorii[];
 }
+
+/** Rodzaje pokazywane jako alert na ekranie głównym (okno „Braki na obiektach”). */
+export const RODZAJE_ALERTOWE: RodzajSprawy[] = ['kadra', 'wyposazenie', 'usterka'];
+export const czyAlertowa = (s: Sprawa, dzis: string) => s.status !== 'zalatwiona' && (RODZAJE_ALERTOWE.includes(s.rodzaj) || s.wazne || (!!s.termin && s.termin < dzis));
 
 export const czyOtwarta = (s: Sprawa) => s.status !== 'zalatwiona';
 export const czyPoTerminie = (s: Sprawa, dzis: string) => czyOtwarta(s) && !!s.termin && s.termin < dzis;

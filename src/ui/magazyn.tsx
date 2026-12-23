@@ -140,10 +140,10 @@ function KartaLog({ p, d, nazwaOb, ustaw, usun }: { p: PozycjaLog; d: Dane; nazw
   );
 }
 
-function FormularzLog({ d, zapisz, urlop: urlopP, edytuj }: { d: Dane; zapisz: (p: PozycjaLog) => void; urlop?: boolean; edytuj?: PozycjaLog }) {
+export function FormularzLog({ d, zapisz, urlop: urlopP, edytuj, idRofStart }: { d: Dane; zapisz: (p: PozycjaLog) => void; urlop?: boolean; edytuj?: PozycjaLog; idRofStart?: number }) {
   const urlop = urlopP || (!!edytuj && czyUrlop(edytuj));
   const [rodzaj, setRodzaj] = useState<RodzajLog>(edytuj?.rodzaj ?? (urlop ? 'odebrac' : 'zamowic'));
-  const [idRof, setIdRof] = useState(edytuj?.idRof !== undefined ? String(edytuj.idRof) : '');
+  const [idRof, setIdRof] = useState(edytuj?.idRof !== undefined ? String(edytuj.idRof) : idRofStart !== undefined ? String(idRofStart) : '');
   const [przedmioty, setPrzedmioty] = useState<string[]>(edytuj?.przedmioty ?? (urlop ? [URLOP] : []));
   const [ilosc, setIlosc] = useState(edytuj?.ilosc !== undefined ? String(edytuj.ilosc) : '');
   const [termin, setTermin] = useState(edytuj?.termin ?? '');

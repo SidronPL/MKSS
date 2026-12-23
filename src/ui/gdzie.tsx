@@ -10,8 +10,8 @@ import {
   DNI_NA_CWIARTKE, TYP_NIEOBECNOSCI, czyWeekend, dniMiesiaca, fmtUlamek, najblizszyDzienPracy, nieobecnoscDnia, swieto, tempo,
   type Nieobecnosc, type TypNieobecnosci, type Zaokraglenie,
 } from '../core/nieobecnosci';
-import type { Sprawa } from '../core/sprawy';
-import type { Magazyn } from '../core/magazyn';
+import { RODZAJ, czyAlertowa, czyOtwarta, czyPoTerminie, sortujSprawy, type Sprawa } from '../core/sprawy';
+import { czyOtwartaLog, poTerminie, type Magazyn } from '../core/magazyn';
 
 const dm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 const DNI_KR = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
@@ -52,10 +52,9 @@ function KartaTempa({ m }: { m: MiesiacKontroli }) {
 
 // ======================= GDZIE JECHAĆ =======================
 
-export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci }: { m: MiesiacKontroli; sprawy: Sprawa[]; mag: Magazyn; otworzNieobecnosci: () => void }) {
+export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel }: { m: MiesiacKontroli; sprawy: Sprawa[]; mag: Magazyn; otworzNieobecnosci: () => void; otworzPanel: (idRof: number) => void }) {
   const [tryb, setTryb] = useState<'ranking' | 'trasy'>('ranking');
   const [wszystkie, setWszystkie] = useState(false);
-  const [otwarty, setOtwarty] = useState<number | undefined>();
   const dzis = dzisiaj();
   if (!m.wynik.obiekty.length) return <div class="karta">Brak obiektów z arkuszem miesięcznym. Zaimportuj konfiguracja_start.json.</div>;
 
@@ -70,6 +69,7 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci }: { m: Miesiac
 
   return (
     <>
+      <OknoBrakow m={m} sprawy={sprawy} mag={mag} otworzPanel={otworzPanel} />
       {dzisWolne && (
         <div class="karta ostrzezenie">
           <b>Dziś: {TYP_NIEOBECNOSCI[dzisWolne.typ].nazwa}{dzisWolne.od !== dzisWolne.do ? ` (${dm(dzisWolne.od)}–${dm(dzisWolne.do)})` : ''}</b>
@@ -86,7 +86,7 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci }: { m: Miesiac
         <Chip aktywny={wszystkie} onClick={() => setWszystkie(!wszystkie)}>Pokaż wszystkie ({lista.length})</Chip>
       </div>
 
-      {tryb === 'ranking' && widoczne.map((r, i) => <KartaRek r={r} nr={i + 1} lista={lista} otwarty={otwarty === r.idRof} przelacz={() => setOtwarty(otwarty === r.idRof ? undefined : r.idRof)} />)}
+      {tryb === 'ranking' && widoczne.map((r, i) => <KartaRek r={r} nr={i + 1} lista={lista} otworz={() => otworzPanel(r.idRof)} />)}
 
       {tryb === 'trasy' && wgTras(widoczne).map((g) => (
         <div class="karta">
@@ -95,9 +95,9 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci }: { m: Miesiac
             <span class="etykieta">{g.trasa.startsWith('Osobno: ') ? 'osobno' : `${g.zPowodem}/${g.obiekty.length} z powodem`}</span>
           </div>
           {g.obiekty.map((r) => (
-            <div class="wpis">
+            <div class="wpis klik" onClick={() => otworzPanel(r.idRof)}>
               <div>
-                <div><b>{r.nazwa}</b> <span class="drobny">· {r.wizytyMies} wiz. · {r.dniOd === undefined ? 'brak wizyty 2 mies.' : `${r.dniOd} dni temu`}</span></div>
+                <div><b>{r.nazwa}</b> › <span class="drobny">· {r.wizytyMies} wiz. · {r.dniOd === undefined ? 'brak wizyty 2 mies.' : `${r.dniOd} dni temu`}</span></div>
                 <div class={`drobny ${r.wymagaWizyty ? 'zolty' : ''}`}>{r.powod}</div>
               </div>
             </div>
@@ -121,12 +121,12 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci }: { m: Miesiac
   );
 }
 
-function KartaRek({ r, nr, lista, otwarty, przelacz }: { r: Rekomendacja; nr: number; lista: Rekomendacja[]; otwarty: boolean; przelacz: () => void }) {
+function KartaRek({ r, nr, lista, otworz }: { r: Rekomendacja; nr: number; lista: Rekomendacja[]; otworz: () => void }) {
   const obok = poDrodze(lista, r);
   return (
-    <div class={`karta klik ${r.priorytet === 1 && !r.odpuszczony ? 'ostrzezenie' : ''} ${r.odpuszczony ? 'wyszarz' : ''}`} onClick={przelacz}>
+    <div class={`karta klik ${r.priorytet === 1 && !r.odpuszczony ? 'ostrzezenie' : ''} ${r.odpuszczony ? 'wyszarz' : ''}`} onClick={otworz}>
       <div class="rzad miedzy" style={{ margin: 0 }}>
-        <b>{nr}. {r.nazwa}</b>
+        <b>{nr}. {r.nazwa} ›</b>
         <span class={`etykieta ${r.priorytet === 1 && !r.odpuszczony ? 'zolty' : ''}`}>{r.odpuszczony ? 'Odpuszczony (urlop / L4)' : OPIS_PRIORYTETU[r.priorytet]}</span>
       </div>
       <p class="drobny" style={{ margin: '2px 0' }}>
@@ -134,13 +134,38 @@ function KartaRek({ r, nr, lista, otwarty, przelacz }: { r: Rekomendacja; nr: nu
       </p>
       <p style={{ margin: '2px 0', fontSize: 14 }}>{r.powod}</p>
       {obok.length > 0 && <p class="drobny ok" style={{ margin: '2px 0' }}>Po drodze z trasy {r.trasa}: {obok.map((x) => x.nazwa).join(', ')}</p>}
-      {otwarty && (
-        <div class="formularz" onClick={(e) => e.stopPropagation()}>
-          <ul style={{ margin: '4px 0', paddingLeft: 18 }}>{r.powody.map((p) => <li class="drobny">{p}</li>)}</ul>
-          {r.naMiejscu.length > 2 && <ul style={{ margin: '4px 0', paddingLeft: 18 }}>{r.naMiejscu.map((p) => <li class="drobny">📌 {p}</li>)}</ul>}
-          <p class="drobny">Cykl: {r.cykl === 'dwumiesieczny' ? 'dwumiesięczny' : 'miesięczny'}{r.ostatniaWizyta ? ` · ostatnia wizyta wg ERPS: ${dm(r.ostatniaWizyta)}` : ''}</p>
+    </div>
+  );
+}
+
+/** Okno na ekranie głównym: zgłoszone braki (kadrowe, wyposażenie, usterki), ważne i po terminie + pilna logistyka. */
+function OknoBrakow({ m, sprawy, mag, otworzPanel }: { m: MiesiacKontroli; sprawy: Sprawa[]; mag: Magazyn; otworzPanel: (idRof: number) => void }) {
+  const [wszystkie, setWszystkie] = useState(false);
+  const dzis = dzisiaj();
+  const nazwa = (id?: number) => { const o = m.config.obiekty.find((x) => x.idRof === id); return o ? o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(id) : undefined; };
+  const wiersze = [
+    ...sortujSprawy(sprawy.filter((s) => czyAlertowa(s, dzis)), dzis).map((s) => ({ id: s.id, idRof: s.idRof, ikona: RODZAJ[s.rodzaj].ikona, tekst: s.opis, obiekt: nazwa(s.idRof) ?? s.obiektTekst ?? 'ogólne', po: czyPoTerminie(s, dzis), termin: s.termin, rodzaj: RODZAJ[s.rodzaj].nazwa })),
+    ...mag.logistyka.filter((l) => l.pilne && czyOtwartaLog(l)).map((l) => ({ id: l.id, idRof: l.idRof, ikona: '📦', tekst: l.przedmioty.join(', ') || l.tytul, obiekt: nazwa(l.idRof) ?? l.obiektTekst ?? '?', po: poTerminie(l, dzis), termin: l.termin, rodzaj: 'pilne – logistyka' })),
+  ];
+  if (!wiersze.length) return null;
+  const kadra = sprawy.filter((s) => czyOtwarta(s) && s.rodzaj === 'kadra').length;
+  const wyp = sprawy.filter((s) => czyOtwarta(s) && s.rodzaj === 'wyposazenie').length;
+  const widoczne = wszystkie ? wiersze : wiersze.slice(0, 5);
+  return (
+    <div class="karta ostrzezenie">
+      <div class="rzad miedzy" style={{ margin: 0 }}>
+        <h3>⚠ Braki na obiektach ({wiersze.length})</h3>
+        <span class="drobny">👥 {kadra} · 🧰 {wyp}</span>
+      </div>
+      {widoczne.map((w) => (
+        <div class={`wpis ${w.idRof !== undefined ? 'klik' : ''}`} onClick={() => w.idRof !== undefined && otworzPanel(w.idRof)}>
+          <div>
+            <div>{w.ikona} <b>{w.obiekt}</b>: {w.tekst}{w.idRof !== undefined ? ' ›' : ''}</div>
+            <div class={`drobny ${w.po ? 'czerwony' : ''}`}>{w.rodzaj}{w.termin ? ` · termin ${dm(w.termin)}${w.po ? ' – PO TERMINIE' : ''}` : ''}</div>
+          </div>
         </div>
-      )}
+      ))}
+      {wiersze.length > 5 && <button class="przycisk maly" onClick={() => setWszystkie(!wszystkie)}>{wszystkie ? 'Zwiń' : `Pokaż wszystkie (${wiersze.length})`}</button>}
     </div>
   );
 }

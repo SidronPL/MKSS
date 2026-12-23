@@ -13,8 +13,9 @@ import {
 } from '../core/kontrole';
 import type { Config, KategoriaObiektu } from '../core/types';
 import { DK } from '../core/etykiety';
-import { RODZAJE, RODZAJ, STATUS, czyOtwarta, czyPoTerminie, dodajNotatke, sortujSprawy, sprawyObiektu, tekstSpraw, zmienStatus, type RodzajSprawy, type Sprawa } from '../core/sprawy';
+import { RODZAJE, RODZAJE_ALERTOWE, RODZAJ, STATUS, czyOtwarta, czyPoTerminie, dodajNotatke, sortujSprawy, sprawyObiektu, tekstSpraw, zmienStatus, type RodzajSprawy, type Sprawa } from '../core/sprawy';
 import { GdzieJechac, Nieobecnosci } from './gdzie';
+import { PanelObiektu } from './panelObiektu';
 import { TYP_NIEOBECNOSCI, nieobecnoscDnia } from '../core/nieobecnosci';
 import { RODZAJ_LOG, STATUS_LOG, STATUS_MUNDUR, czyOtwartaLog, czyOtwartyMundur, pozycjeObiektu, pustyMagazyn, type Magazyn as MagazynDane } from '../core/magazyn';
 import { NAZWA_KALENDARZA, NAZWA_SKROTU, daneSkrotu, nazwaPlikuIcs, plikIcs, urlSkrotu, wydarzeniaPlanu } from '../core/kalendarz';
@@ -112,10 +113,12 @@ export function Kontrole(ctx: Ctx) {
       </div>
       <div class="filtry">
         {([['gdzie', '🧭 Gdzie jechać'], ['normy', 'Normy'], ['obiekty', 'Obiekty'], ['sprawy', `Sprawy${otwarteSprawy ? ` (${otwarteSprawy})` : ''}`], ['wyjasnij', `Do wyjaśnienia${doWyjasnienia ? ` (${doWyjasnienia})` : ''}`], ['plan', 'Plan tygodnia'], ['nieobecnosci', `🏖 Nieobecności${m.obecnosc.wolne ? ` (${m.obecnosc.wolne})` : ''}`], ['czas', 'Czas'], ['statystyki', 'Statystyki'], ['historia', 'Historia']] as [Widok, string][]).map(([id, e]) => (
-          <button class={`chip ${widok === id ? 'aktywny' : ''}`} onClick={() => setWidok(id)}>{e}</button>
+          <button class={`chip ${widok === id && ctx.panel === undefined ? 'aktywny' : ''}`} onClick={() => { if (ctx.panel !== undefined) ctx.ustawPanel(undefined); setWidok(id); }}>{e}</button>
         ))}
       </div>
-      {widok === 'gdzie' && <GdzieJechac m={m} sprawy={sprawy} mag={mag} otworzNieobecnosci={() => setWidok('nieobecnosci')} />}
+      {ctx.panel !== undefined && <PanelObiektu ctx={ctx} m={m} sp={sp} idRof={ctx.panel} okresy={okresy} />}
+      {ctx.panel === undefined && <>
+      {widok === 'gdzie' && <GdzieJechac m={m} sprawy={sprawy} mag={mag} otworzNieobecnosci={() => setWidok('nieobecnosci')} otworzPanel={ctx.ustawPanel} />}
       {widok === 'nieobecnosci' && <Nieobecnosci ctx={ctx} m={m} odswiez={odswiez} />}
       {widok === 'normy' && <Normy ctx={ctx} m={m} odswiez={odswiez} otworzNieobecnosci={() => setWidok('nieobecnosci')} />}
       {widok === 'obiekty' && <Obiekty ctx={ctx} m={m} odswiez={odswiez} sp={sp} />}
@@ -125,6 +128,7 @@ export function Kontrole(ctx: Ctx) {
       {widok === 'czas' && <Czas m={m} />}
       {widok === 'statystyki' && <Statystyki okres={okres} okresy={okresy} wersja={wersja} />}
       {widok === 'historia' && <Historia okresy={okresy} wersja={wersja} wybierz={(o) => { setOkres(o); setWidok('normy'); }} />}
+      </>}
       <div class="karta">
         <p class="drobny">Raport ERPS (.xlsx) z maila: Udostępnij → Zapisz w Plikach → tutaj. Kolejne raporty z tego samego miesiąca są scalane bez duplikatów.</p>
         <ImportPliku ctx={{ ...ctx, odswiez: () => { ctx.odswiez(); odswiez(); } }} etykieta="Importuj raport ERPS" akceptuj=".xlsx,.xls,.json" />
@@ -354,7 +358,7 @@ function Obiekty({ ctx, m, odswiez, sp }: { ctx: Ctx; m: MiesiacKontroli; odswie
   );
 }
 
-function NotatkiObiektu({ ctx, m, o, odswiez }: { ctx: Ctx; m: MiesiacKontroli; o: ObiektKontroli; odswiez: () => void }) {
+export function NotatkiObiektu({ ctx, m, o, odswiez }: { ctx: Ctx; m: MiesiacKontroli; o: ObiektKontroli; odswiez: () => void }) {
   const [uwagi, setUwagi] = useState(o.notatki.uwagi ?? '');
   const [notatka, setNotatka] = useState(o.notatki.notatkaSpotkania ?? '');
   const zapisz = async () => {
@@ -812,7 +816,7 @@ function Statystyki({ okres, okresy, wersja }: { okres: string; okresy: string[]
 
 // ======================= SPRAWY =======================
 
-interface SprawyCtx {
+export interface SprawyCtx {
   lista: Sprawa[];
   mag: MagazynDane; // logistyka i mundury – pokazywane razem ze sprawami obiektu
   nazwa: (s: Sprawa) => string;
@@ -831,13 +835,13 @@ function nazwaSprawyFn(cfg: Config) {
   };
 }
 
-function FormularzSprawy({ ctx, cfg, sp, idRof }: { ctx: Ctx; cfg: Config; sp: SprawyCtx; idRof?: number }) {
+export function FormularzSprawy({ ctx, cfg, sp, idRof, rodzajStart, gotowe }: { ctx: Ctx; cfg: Config; sp: SprawyCtx; idRof?: number; rodzajStart?: RodzajSprawy; gotowe?: () => void }) {
   const [obiekt, setObiekt] = useState<string>(idRof !== undefined ? String(idRof) : '');
   const [tekstObiektu, setTekstObiektu] = useState('');
-  const [rodzaj, setRodzaj] = useState<RodzajSprawy>('zamowienie');
+  const [rodzaj, setRodzaj] = useState<RodzajSprawy>(rodzajStart ?? 'zamowienie');
   const [opis, setOpis] = useState('');
   const [termin, setTermin] = useState('');
-  const [wazne, setWazne] = useState(false);
+  const [wazne, setWazne] = useState(rodzajStart === 'kadra');
   const zapisz = async () => {
     if (!opis.trim()) return ctx.setKomunikat('Wpisz, czego dotyczy sprawa.');
     const teraz = new Date().toISOString();
@@ -849,8 +853,9 @@ function FormularzSprawy({ ctx, cfg, sp, idRof }: { ctx: Ctx; cfg: Config; sp: S
       historia: [{ kiedy: teraz, tekst: 'utworzono' }],
     });
     setOpis(''); setTermin(''); setWazne(false);
-    ctx.setKomunikat('Dodano sprawę.');
+    ctx.setKomunikat(RODZAJE_ALERTOWE.includes(rodzaj) ? 'Dodano – widać w oknie „Braki na obiektach” na ekranie głównym.' : 'Dodano sprawę.');
     sp.odswiez();
+    gotowe?.();
   };
   const moje = cfg.obiekty.filter((o) => o.status !== 'sporadyczny' || o.kontroleMiesieczne);
   return (
@@ -872,7 +877,7 @@ function FormularzSprawy({ ctx, cfg, sp, idRof }: { ctx: Ctx; cfg: Config; sp: S
           {RODZAJE.map((r) => <option value={r.id}>{r.ikona} {r.nazwa}</option>)}
         </select>
       </label>
-      <label>Co trzeba zrobić<textarea rows={2} value={opis} onInput={(e) => setOpis((e.target as HTMLTextAreaElement).value)} placeholder="np. zamówić 2 gaśnice GP-6, legitymacje dla nowych" /></label>
+      <label>{rodzaj === 'kadra' ? 'Czego brakuje (stanowisko, zmiana, ile osób)' : rodzaj === 'wyposazenie' ? 'Czego brakuje (sprzęt, ilość)' : 'Co trzeba zrobić'}<textarea rows={2} value={opis} onInput={(e) => setOpis((e.target as HTMLTextAreaElement).value)} placeholder={rodzaj === 'kadra' ? 'np. brak 1 osoby na nocki od 01.01, wakat dowódcy zmiany' : rodzaj === 'wyposazenie' ? 'np. latarka, radiotelefon, książka ewidencji kluczy' : 'np. zamówić 2 gaśnice GP-6, legitymacje dla nowych'} /></label>
       <label>Termin (opcjonalnie)<input type="date" value={termin} onInput={(e) => setTermin((e.target as HTMLInputElement).value)} /></label>
       <label class="rzad" style={{ alignItems: 'center' }}><input type="checkbox" checked={wazne} onChange={(e) => setWazne((e.target as HTMLInputElement).checked)} style={{ width: 'auto' }} /> Ważne</label>
       <button class="glowny" onClick={zapisz}>Dodaj sprawę</button>
@@ -881,7 +886,7 @@ function FormularzSprawy({ ctx, cfg, sp, idRof }: { ctx: Ctx; cfg: Config; sp: S
   );
 }
 
-function KartaSprawy({ ctx, s, sp, bezObiektu }: { ctx: Ctx; s: Sprawa; sp: SprawyCtx; bezObiektu?: boolean }) {
+export function KartaSprawy({ ctx, s, sp, bezObiektu }: { ctx: Ctx; s: Sprawa; sp: SprawyCtx; bezObiektu?: boolean }) {
   const [otwarta, setOtwarta] = useState(false);
   const [notatka, setNotatka] = useState('');
   const dzis = dzisiaj();
@@ -985,7 +990,7 @@ function InstrukcjaSkrotu() {
 }
 
 /** Pozycje magazynu/logistyki przypięte do obiektu – razem ze sprawami. */
-function LogistykaObiektu({ ctx, sp, idRof, krotko }: { ctx: Ctx; sp: SprawyCtx; idRof: number; krotko?: boolean }) {
+export function LogistykaObiektu({ ctx, sp, idRof, krotko }: { ctx: Ctx; sp: SprawyCtx; idRof: number; krotko?: boolean }) {
   const { logistyka, mundury } = pozycjeObiektu(sp.mag, idRof);
   if (!logistyka.length && !mundury.length) return null;
   if (krotko) return <p class="drobny">📦 {[...logistyka.map((x) => `${RODZAJ_LOG[x.rodzaj].ikona} ${x.przedmioty.join(', ') || x.tytul}`), ...mundury.map((z) => `👕 ${z.pracownik}`)].join(' · ')}</p>;

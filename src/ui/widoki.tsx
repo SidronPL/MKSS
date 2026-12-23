@@ -110,7 +110,7 @@ export function Start(ctx: Ctx) {
         </div>
       </div>
       <div class="karta klik" onClick={() => ctx.setZakladka('alerty')}>
-        <h3>Alerty do sprawdzenia</h3>
+        <h3>Weryfikacja eksportu ROF (szczegóły ›)</h3>
         <div class="kafle">
           <div class={otwarte('krytyczny') ? 'czerwony' : ''}><b>{otwarte('krytyczny')}</b><span>krytyczne</span></div>
           <div class={otwarte('ostrzezenie') ? 'zolty' : ''}><b>{otwarte('ostrzezenie')}</b><span>ostrzeżenia</span></div>
@@ -133,7 +133,7 @@ export function Start(ctx: Ctx) {
 
 // ======================= ALERTY =======================
 
-export function Alerty(ctx: Ctx) {
+export function Alerty(ctx: Ctx & { tylkoBlokujace?: boolean }) {
   const m = ctx.miesiac;
   const [poziom, setPoziom] = useState<'krytyczny' | 'ostrzezenie' | 'info' | 'wszystkie'>('krytyczny');
   const [tylkoOtwarte, setTylkoOtwarte] = useState(true);
@@ -142,7 +142,7 @@ export function Alerty(ctx: Ctx) {
   if (!m) return <Pusto ctx={ctx} />;
 
   const lista = m.analiza.alerty
-    .filter((a) => poziom === 'wszystkie' || a.poziom === poziom)
+    .filter((a) => (ctx.tylkoBlokujace ? a.blokujeWykazy : poziom === 'wszystkie' || a.poziom === poziom))
     .filter((a) => !tylkoOtwarte || !m.decyzje[a.id]);
   const grupy = new Map<string, Alert[]>();
   for (const a of lista) {
@@ -163,12 +163,12 @@ export function Alerty(ctx: Ctx) {
   };
   return (
     <>
-      <div class="filtry">
+      {!ctx.tylkoBlokujace && <div class="filtry">
         {(['krytyczny', 'ostrzezenie', 'info', 'wszystkie'] as const).map((p) => (
           <Chip aktywny={poziom === p} onClick={() => setPoziom(p)}>{p === 'wszystkie' ? 'Wszystkie' : ETYKIETY_POZIOMU[p]}</Chip>
         ))}
         <Chip aktywny={tylkoOtwarte} onClick={() => setTylkoOtwarte(!tylkoOtwarte)}>Tylko otwarte</Chip>
-      </div>
+      </div>}
       {lista.length === 0 && <div class="karta">Brak alertów w tym widoku.</div>}
       {[...grupy].map(([kod, as]) => (
         <section>
@@ -247,6 +247,7 @@ function KartaObiektu({ ctx, o, wstecz }: { ctx: Ctx; o: ObiektStan; wstecz: () 
   return (
     <>
       <button class="wstecz" onClick={wstecz}>‹ Obiekty</button>
+      <button class="glowny" onClick={() => ctx.ustawPanel(o.idRof)}>Panel obiektu: statystyki, braki, zamówienia ›</button>
       <div class="karta">
         <h2>{o.nazwaKrotka}</h2>
         <p class="drobny">{o.nazwa}</p>
@@ -417,8 +418,16 @@ function KartaOsoby({ ctx, o, wstecz }: { ctx: Ctx; o: Osoba; wstecz: () => void
 export function Wykazy(ctx: Ctx) {
   const m = ctx.miesiac;
   if (!m) return <Pusto ctx={ctx} />;
+  const blok = stan.blokady(m);
   return (
     <>
+      {blok > 0 && (
+        <div class="karta ostrzezenie">
+          <h3>Do sprawdzenia przed wykazem ({blok})</h3>
+          <p class="drobny">Błędy w eksporcie ROF, które blokują generowanie wykazów. Stuknij pozycję → „Wyjaśnione” (z komentarzem, co sprawdzono) albo „Ignoruj”.</p>
+          <Alerty {...ctx} tylkoBlokujace />
+        </div>
+      )}
       <PanelWykazu ctx={ctx} rodzaj="STU-IZP" />
       <PanelWykazu ctx={ctx} rodzaj="ORZECZENI" />
     </>
@@ -460,7 +469,7 @@ function PanelWykazu({ ctx, rodzaj }: { ctx: Ctx; rodzaj: 'STU-IZP' | 'ORZECZENI
         {zatwierdzona ? ` · zatwierdzona lista za ${stan.nazwaOkresuKrotka(m.okres)}: ${zatwierdzona.pozycje.length} poz.` : ''}
       </p>
       {!baza && <p class="zolty">Bez listy bazowej {rodzaj === 'STU-IZP' ? 'na wykazie będą tylko stali studenci, a reszta trafi do kandydatów' : 'na wykazie będą tylko stałe wyjątki, a reszta trafi do kandydatów'}. Zaimportuj wykaz z poprzedniego miesiąca (nazwa pliku z miesiącem, np. „{rodzaj === 'STU-IZP' ? 'STU-IZP' : 'Orzeczeni'}_{stan.nazwaOkresuKrotka(prev).replace(' ', '_')}.xlsx”).</p>}
-      {blok > 0 && <p class="blad">Najpierw wyjaśnij {blok} alert(y) krytyczne (zakładka Alerty).</p>}
+      {blok > 0 && <p class="blad">Najpierw rozstrzygnij {blok} pozycje „Do sprawdzenia przed wykazem” (u góry tej zakładki).</p>}
       <div class="rzad">
         <button class="glowny" disabled={blok > 0} onClick={generuj}>Generuj</button>
         <ImportPliku ctx={ctx} etykieta="Wczytaj listę" akceptuj=".xlsx" />

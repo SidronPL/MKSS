@@ -13,7 +13,6 @@ export type Zakladka = 'kontrole' | 'start' | 'alerty' | 'obiekty' | 'ludzie' | 
 const ZAKLADKI: { id: Zakladka; etykieta: string; ikona: string }[] = [
   { id: 'kontrole', etykieta: 'Kontrole', ikona: '✓' },
   { id: 'start', etykieta: 'ROF', ikona: '⌂' },
-  { id: 'alerty', etykieta: 'Alerty', ikona: '!' },
   { id: 'obiekty', etykieta: 'Obiekty', ikona: '▦' },
   { id: 'ludzie', etykieta: 'Kadra', ikona: '☺' },
   { id: 'magazyn', etykieta: 'Magazyn', ikona: '📦' },
@@ -30,6 +29,8 @@ export function App() {
   const [miesiac, setMiesiac] = useState<Miesiac | undefined>();
   const [wersja, setWersja] = useState(0); // wymusza przeliczenie
   const [komunikat, setKomunikat] = useState<string>('');
+  const [panel, setPanel] = useState<number | undefined>(); // otwarty panel obiektu (idRof) – zostaje przy zmianie zakładki
+  const [fokusPracownik, setFokusPracownik] = useState<string | undefined>();
 
   useEffect(() => {
     db.czyZainicjowano().then((z) => setFaza(z ? 'zablokowany' : 'nowy'));
@@ -67,12 +68,13 @@ export function App() {
   }, [faza, okres, wersja]);
 
   const odswiez = () => setWersja((v) => v + 1);
-  const ctx = useMemo(() => ({ miesiac, okres, wersja, odswiez, setKomunikat, setZakladka, setOkres }), [miesiac, okres, wersja]);
+  const ustawPanel = (id?: number) => { setPanel(id); if (id !== undefined) setZakladka('kontrole'); window.scrollTo(0, 0); };
+  const otworzPracownika = (nazwa?: string) => { setFokusPracownik(nazwa); if (nazwa) setZakladka('ludzie'); window.scrollTo(0, 0); };
+  const ctx = useMemo(() => ({ miesiac, okres, wersja, odswiez, setKomunikat, setZakladka, setOkres, panel, ustawPanel, fokusPracownik, otworzPracownika }), [miesiac, okres, wersja, panel, fokusPracownik]);
 
   if (faza === 'ladowanie') return <div class="ekran-srodek">…</div>;
   if (faza === 'nowy' || faza === 'zablokowany') return <Pin nowy={faza === 'nowy'} gotowe={() => setFaza('gotowy')} />;
 
-  const otwarteAlerty = miesiac ? miesiac.analiza.alerty.filter((a) => a.poziom !== 'info' && !miesiac.decyzje[a.id]).length : 0;
 
   return (
     <div class="app">
@@ -104,10 +106,9 @@ export function App() {
       </main>
       <nav class="nawigacja">
         {ZAKLADKI.map((z) => (
-          <button class={zakladka === z.id ? 'aktywna' : ''} onClick={() => setZakladka(z.id)}>
+          <button class={zakladka === z.id ? 'aktywna' : ''} onClick={() => { setZakladka(z.id); setFokusPracownik(undefined); }}>
             <span class="ik">{z.ikona}</span>
             <span>{z.etykieta}</span>
-            {z.id === 'alerty' && otwarteAlerty > 0 && <span class="znacznik">{otwarteAlerty}</span>}
           </button>
         ))}
       </nav>
@@ -123,6 +124,10 @@ export type Ctx = {
   setKomunikat: (s: string) => void;
   setZakladka: (z: Zakladka) => void;
   setOkres: (o: string) => void;
+  panel: number | undefined; // idRof otwartego panelu obiektu
+  ustawPanel: (idRof?: number) => void; // otwiera panel (przechodzi do Kontroli) albo zamyka (undefined)
+  fokusPracownik: string | undefined; // karta pracownika do otwarcia w Kadrze
+  otworzPracownika: (nazwa?: string) => void;
 };
 
 /** Rodzaj sekretu (tylko układ klawiatury) – zapamiętany w localStorage; sam PIN/hasło nigdzie nie jest zapisywany. */

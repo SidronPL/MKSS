@@ -42,12 +42,12 @@ type FiltrPom = '' | 'Różne obiekty' | 'Stały drugi obiekt';
 
 export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
   const d = useDaneNotion(ctx.wersja);
-  const [szukaj, setSzukaj] = useState('');
+  const [szukaj, setSzukaj] = useState(ctx.fokusPracownik ?? '');
   const [obiekt, setObiekt] = useState<string>(''); // '' = wszystkie, 'brak' = bez obiektu, inaczej idRof
   const [auto, setAuto] = useState(false);
   const [pom, setPom] = useState<FiltrPom>('');
   const [zwolnieni, setZwolnieni] = useState(false);
-  const [otwarty, setOtwarty] = useState<string | undefined>();
+  const [otwarty, setOtwarty] = useState<string | undefined>(ctx.fokusPracownik);
   const [pokazPesel, setPokazPesel] = useState<string | undefined>();
   const [edytowany, setEdytowany] = useState<string | undefined>(); // nazwa karty albo '+' dla nowej
   if (!d) return <div class="karta">…</div>;
@@ -67,8 +67,10 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
     .filter((o): o is ObiektConfig => !!o)
     .sort((a, b) => nazwaCfg(a).localeCompare(nazwaCfg(b), 'pl'));
 
+  const panelOb = ctx.panel !== undefined ? d.cfg.obiekty.find((o) => o.idRof === ctx.panel) : undefined;
   return (
     <>
+      {ctx.fokusPracownik && panelOb && <button class="wstecz" onClick={() => { ctx.otworzPracownika(undefined); ctx.ustawPanel(panelOb.idRof); }}>‹ Wróć do panelu: {nazwaCfg(panelOb)}</button>}
       <button class="glowny" onClick={() => setEdytowany(edytowany === '+' ? undefined : '+')}>{edytowany === '+' ? 'Anuluj' : '+ Dodaj pracownika'}</button>
       {edytowany === '+' && <FormularzPracownika cfg={d.cfg} ludzie={d.ludzie} magazyn={d.magazyn} anuluj={() => setEdytowany(undefined)} gotowe={(t) => { setEdytowany(undefined); ctx.setKomunikat(t); ctx.odswiez(); }} />}
       <input class="szukaj" type="search" placeholder="Szukaj: nazwisko, obiekt, PESEL" value={szukaj} onInput={(e) => setSzukaj((e.target as HTMLInputElement).value)} />
@@ -216,6 +218,7 @@ export function ObiektyNotion({ ctx }: { ctx: Ctx }) {
     return (
       <>
         <button class="wstecz" onClick={() => setWybrany(undefined)}>‹ Obiekty</button>
+        <button class="glowny" onClick={() => ctx.ustawPanel(wybrany)}>Panel obiektu: statystyki, braki, zamówienia ›</button>
         <div class="karta">
           <h2>{nazwaCfg(o)}</h2>
           {o.nazwaRof && <p class="drobny">{o.nazwaRof}</p>}
