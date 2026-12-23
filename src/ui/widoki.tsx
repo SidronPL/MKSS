@@ -153,7 +153,6 @@ export function Alerty(ctx: Ctx & { tylkoBlokujace?: boolean }) {
     const d = { ...m.decyzje };
     if (status === null) delete d[a.id];
     else {
-      if (a.poziom === 'krytyczny' && !komentarz.trim()) return ctx.setKomunikat('Alert krytyczny wymaga komentarza (co sprawdzono).');
       d[a.id] = { status, komentarz: komentarz.trim(), data: new Date().toISOString() };
     }
     await stan.zapiszDecyzje(d);
@@ -178,15 +177,15 @@ export function Alerty(ctx: Ctx & { tylkoBlokujace?: boolean }) {
             return (
               <div class={`karta alert ${a.poziom} ${d ? 'zamkniety' : ''}`} onClick={() => setOtwarty(otwarty === a.id ? '' : a.id)}>
                 <p>{a.opis}</p>
-                {d && <p class="drobny">✓ {d.status === 'wyjasnione' ? 'Wyjaśnione' : 'Zignorowane'}{d.komentarz ? `: ${d.komentarz}` : ''}</p>}
+                {d && <p class="drobny">✓ {d.status === 'wyjasnione' ? 'Zatwierdzone' : 'Odrzucone'}{d.komentarz ? `: ${d.komentarz}` : ''}</p>}
                 {otwarty === a.id && (
                   <div class="akcje" onClick={(e) => e.stopPropagation()}>
                     {!d ? (
                       <>
-                        <textarea placeholder={a.poziom === 'krytyczny' ? 'Komentarz (wymagany): co sprawdzono, z kim' : 'Komentarz (opcjonalnie)'} value={komentarz} onInput={(e) => setKomentarz((e.target as HTMLTextAreaElement).value)} />
+                        <textarea placeholder="Komentarz (opcjonalnie)" value={komentarz} onInput={(e) => setKomentarz((e.target as HTMLTextAreaElement).value)} />
                         <div class="rzad">
-                          <button class="glowny" onClick={() => decyduj(a, 'wyjasnione')}>Wyjaśnione</button>
-                          <button onClick={() => decyduj(a, 'zignorowane')}>Ignoruj</button>
+                          <button class="glowny" onClick={() => decyduj(a, 'wyjasnione')}>Zatwierdź</button>
+                          <button onClick={() => decyduj(a, 'zignorowane')}>Odrzuć</button>
                         </div>
                       </>
                     ) : (
@@ -424,7 +423,7 @@ export function Wykazy(ctx: Ctx) {
       {blok > 0 && (
         <div class="karta ostrzezenie">
           <h3>Do sprawdzenia przed wykazem ({blok})</h3>
-          <p class="drobny">Błędy w eksporcie ROF, które blokują generowanie wykazów. Stuknij pozycję → „Wyjaśnione” (z komentarzem, co sprawdzono) albo „Ignoruj”.</p>
+          <p class="drobny">Błędy w eksporcie ROF, które blokują generowanie wykazów. Stuknij pozycję → „Zatwierdź” albo „Odrzuć” (komentarz opcjonalny).</p>
           <Alerty {...ctx} tylkoBlokujace />
         </div>
       )}

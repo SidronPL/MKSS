@@ -5,11 +5,12 @@ import type { Miesiac } from '../store/stan';
 import { Alerty, Obiekty, Ludzie, Start, Wykazy, Wiecej } from './widoki';
 import { Kontrole } from './kontrole';
 import { Magazyn } from './magazyn';
+import { Wyjasnienia, liczWyjasnienia } from './wyjasnienia';
 
 declare const __WERSJA__: string;
 export const WERSJA = typeof __WERSJA__ === 'string' ? __WERSJA__ : 'dev';
 
-export type Zakladka = 'kontrole' | 'start' | 'alerty' | 'obiekty' | 'ludzie' | 'magazyn' | 'wykazy' | 'wiecej';
+export type Zakladka = 'kontrole' | 'wyjasnij' | 'start' | 'alerty' | 'obiekty' | 'ludzie' | 'magazyn' | 'wykazy' | 'wiecej';
 const ZAKLADKI: { id: Zakladka; etykieta: string; ikona: string }[] = [
   { id: 'kontrole', etykieta: 'Kontrole', ikona: '✓' },
   { id: 'start', etykieta: 'ROF', ikona: '⌂' },
@@ -31,6 +32,7 @@ export function App() {
   const [komunikat, setKomunikat] = useState<string>('');
   const [panel, setPanel] = useState<number | undefined>(); // otwarty panel obiektu (idRof) – zostaje przy zmianie zakładki
   const [fokusPracownik, setFokusPracownik] = useState<string | undefined>();
+  const [dzwonek, setDzwonek] = useState(0); // otwarte wątpliwości (ERPS bieżącego miesiąca + ROF)
 
   useEffect(() => {
     db.czyZainicjowano().then((z) => setFaza(z ? 'zablokowany' : 'nowy'));
@@ -67,6 +69,11 @@ export function App() {
     stan.przelicz(okres).then(setMiesiac).catch((e) => setKomunikat(String(e?.message ?? e)));
   }, [faza, okres, wersja]);
 
+  useEffect(() => {
+    if (faza !== 'gotowy') return;
+    stan.przeliczKontroleMiesiaca(stan.biezacyOkres()).then((k) => { const l = liczWyjasnienia(k, miesiac); setDzwonek(l.erps + l.rof); }).catch(() => setDzwonek(0));
+  }, [faza, wersja, miesiac]);
+
   const odswiez = () => setWersja((v) => v + 1);
   const ustawPanel = (id?: number) => { setPanel(id); if (id !== undefined) setZakladka('kontrole'); window.scrollTo(0, 0); };
   const otworzPracownika = (nazwa?: string) => { setFokusPracownik(nazwa); if (nazwa) setZakladka('ludzie'); window.scrollTo(0, 0); };
@@ -87,6 +94,9 @@ export function App() {
             ))}
           </select>
         )}
+        <button class={`ikona dzwonek ${zakladka === 'wyjasnij' ? 'aktywny' : ''}`} title="Do wyjaśnienia" aria-label={`Do wyjaśnienia: ${dzwonek}`} onClick={() => { setZakladka('wyjasnij'); window.scrollTo(0, 0); }}>
+          🔔{dzwonek > 0 && <span class="licznik-dzwonka">{dzwonek}</span>}
+        </button>
         <button class="ikona" title="Zablokuj" onClick={() => { db.zablokuj(); setMiesiac(undefined); setFaza('zablokowany'); }}>🔒</button>
       </header>
       {komunikat && (
@@ -96,6 +106,7 @@ export function App() {
       )}
       <main class="tresc">
         {zakladka === 'kontrole' && <Kontrole {...ctx} />}
+        {zakladka === 'wyjasnij' && <Wyjasnienia {...ctx} />}
         {zakladka === 'start' && <Start {...ctx} />}
         {zakladka === 'alerty' && <Alerty {...ctx} />}
         {zakladka === 'obiekty' && <Obiekty {...ctx} />}

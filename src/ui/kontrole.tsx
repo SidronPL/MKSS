@@ -391,7 +391,7 @@ export function NotatkiObiektu({ ctx, m, o, odswiez }: { ctx: Ctx; m: MiesiacKon
 
 // ======================= DO WYJAŚNIENIA =======================
 
-function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: () => void }) {
+export function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: () => void }) {
   const [otwarty, setOtwarty] = useState('');
   const [komentarz, setKomentarz] = useState('');
   const [pokazZamkniete, setPokazZamkniete] = useState(false);
@@ -412,13 +412,13 @@ function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: 
     const d = { ...m.dane.decyzje };
     if (status === null) delete d[a.id];
     else {
-      if (!komentarz.trim()) return ctx.setKomunikat('Wpisz komentarz – co sprawdzono (np. godzina w ERPS to godzina wpisu, nie kontroli).');
       d[a.id] = { status, komentarz: komentarz.trim(), data: new Date().toISOString() };
     }
     await stan.zapiszKontrole({ ...m.dane, decyzje: d });
     setOtwarty('');
     setKomentarz('');
     odswiez();
+    ctx.odswiez(); // licznik dzwonka
   };
 
   return (
@@ -454,12 +454,12 @@ function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: 
       {normowe.map((a) => (
         <div class={`karta alert ${a.poziom} ${a.decyzja ? 'zamkniety' : ''}`} onClick={() => setOtwarty(otwarty === a.id ? '' : a.id)}>
           <p>{a.opis}</p>
-          {a.decyzja && <p class="drobny">✓ {a.decyzja.status === 'zalicz' ? 'Zaliczone' : 'Odrzucone'}: {a.decyzja.komentarz}</p>}
+          {a.decyzja && <p class="drobny">✓ {a.decyzja.status === 'zalicz' ? 'Zaliczone' : 'Odrzucone'}{a.decyzja.komentarz ? `: ${a.decyzja.komentarz}` : ''}</p>}
           {otwarty === a.id && (
             <div class="akcje" onClick={(e) => e.stopPropagation()}>
               {!a.decyzja ? (
                 <>
-                  <textarea placeholder="Komentarz (wymagany): co sprawdzono" value={komentarz} onInput={(e) => setKomentarz((e.target as HTMLTextAreaElement).value)} />
+                  <textarea placeholder="Komentarz (opcjonalnie)" value={komentarz} onInput={(e) => setKomentarz((e.target as HTMLTextAreaElement).value)} />
                   <div class="rzad">
                     <button class="glowny" onClick={() => decyduj(a, 'zalicz')}>Zalicz do normy</button>
                     <button onClick={() => decyduj(a, 'odrzuc')}>Nie zaliczaj</button>
