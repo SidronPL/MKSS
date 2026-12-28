@@ -6,11 +6,10 @@ import * as stan from '../store/stan';
 import type { MiesiacKontroli } from '../store/stan';
 import { historiaObiektu, statystykaMiesiaca, type StatObiektu } from '../core/statystyki';
 import { rekomendacje, OPIS_PRIORYTETU } from '../core/rekomendacje';
-import { POZYCJE } from '../core/kontrole';
 import { ludzieObiektuNotion } from '../core/notion';
 import { RODZAJE_ALERTOWE, czyOtwarta, sortujSprawy, type RodzajSprawy } from '../core/sprawy';
 import { STATUS_MUNDUR, czyOtwartyMundur } from '../core/magazyn';
-import { FormularzSprawy, KartaSprawy, LogistykaObiektu, NotatkiObiektu, type SprawyCtx } from './kontrole';
+import { ChecklistaObiektu, FormularzSprawy, KartaSprawy, LogistykaObiektu, NotatkiObiektu, type SprawyCtx } from './kontrole';
 import { FormularzLog } from './magazyn';
 import { FormularzObiektu } from './edycja';
 import { useDaneNotion } from './pracownicy';
@@ -82,6 +81,18 @@ export function PanelObiektu({ ctx, m, sp, idRof, okresy }: { ctx: Ctx; m: Miesi
         {cfg.status === 'nieaktywny' && <p class="zolty">Obiekt nieaktywny – nie liczy się do kontroli ani rankingu.</p>}
       </div>
 
+      {ob && (
+        <div class="karta">
+          <div class="rzad miedzy" style={{ margin: 0 }}>
+            <h3>✅ Kontrola obiektu – {stan.nazwaOkresuKrotka(m.okres)}</h3>
+            <span class={`etykieta ${ob.status === 'Zrobione' ? 'ok' : ob.status === 'W trakcie' ? 'zolty' : ''}`}>{ob.brakuje ? `brakuje ${ob.brakuje}` : 'komplet'}</span>
+          </div>
+          {ob.odpuszczone > 0 && <p class="drobny zolty">Urlop / L4: {ob.odpuszczone} odpuszczon{ob.odpuszczone === 1 ? 'a' : 'e'} – wystarczy {ob.brakuje} z brakujących.</p>}
+          <ChecklistaObiektu key={idRof} ctx={ctx} m={m} o={ob} odswiez={odswiez} />
+          <p class="drobny">Zaznacz jedną lub kilka pozycji (np. alkomat + spotkanie + pilot) i „Oznacz zrobione”. Spotkanie, pilot i szkolenie z ERPS wpisują się same po imporcie raportu.</p>
+        </div>
+      )}
+
       {/* --- braki alertowe i zgłoszenia --- */}
       <div class={`karta ${alertowe.length ? 'ostrzezenie' : ''}`}>
         <h3>⚠ Braki i zapotrzebowanie ({alertowe.length})</h3>
@@ -119,12 +130,6 @@ export function PanelObiektu({ ctx, m, sp, idRof, okresy }: { ctx: Ctx; m: Miesi
           <div><b>{ob?.ostatniaWizyta ? dm(ob.ostatniaWizyta) : '–'}</b><span>ostatnia wizyta</span></div>
           <div class={ob?.brakuje ? 'zolty' : ''}><b>{ob ? ob.brakuje : '–'}</b><span>braki checklisty</span></div>
         </div>
-        {ob && (
-          <p class="drobny">
-            Checklista: {ob.pozycje.map((p) => `${POZYCJE.find((x) => x.id === p.pozycja)!.skrot} ${p.stan === 'zrobione' ? '✓' : p.stan === 'poprzedni' ? '↺' : p.stan === 'nie_dotyczy' ? '–' : '·'}`).join('  ')}
-            {ob.odpuszczone ? ` · urlop / L4: ${ob.odpuszczone} odpuszczon${ob.odpuszczone === 1 ? 'a' : 'e'}` : ''}
-          </p>
-        )}
         {hist && hist.length > 1 && (
           <div class="tabela-owijka" style={{ border: 0 }}>
             <table>
@@ -133,7 +138,7 @@ export function PanelObiektu({ ctx, m, sp, idRof, okresy }: { ctx: Ctx; m: Miesi
             </table>
           </div>
         )}
-        <p class="drobny">Wizyty i czas wg raportów ERPS. Checklistę oznaczasz w Kontrole → Obiekty.</p>
+        <p class="drobny">Wizyty i czas wg raportów ERPS.</p>
         <div class="rzad">
           <button class="przycisk maly" onClick={() => setForm(form === 'notatki' ? '' : 'notatki')}>📝 Notatki / spotkanie</button>
         </div>

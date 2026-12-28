@@ -228,6 +228,7 @@ export interface ObiektKontroli {
   status: 'Do zrobienia' | 'W trakcie' | 'Zrobione';
   ostatniaWizyta?: string;
   notatki: NotatkaObiektu;
+  trzezwosc: string[]; // daty z ankiety ERPS: pytanie o trzeźwość = TAK (tylko podpowiedź – alkomat oznacza się ręcznie)
 }
 
 export interface StanNormy {
@@ -524,6 +525,13 @@ function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | u
   };
   const teraz = zErps(dane);
   const wczesniej = zErps(poprzedni);
+  const trzezwosc = new Map<number, Set<string>>();
+  for (const t of dane.trzezwosc ?? []) {
+    const p = przyp(t.obiekt);
+    if (!(p.pewnosc === 'auto' || p.pewnosc === 'reczne') || p.kat !== 'moj' || p.idRof === undefined || !/^tak/i.test(t.odpowiedz) || !t.data.startsWith(dane.okres)) continue;
+    if (!trzezwosc.has(p.idRof)) trzezwosc.set(p.idRof, new Set());
+    trzezwosc.get(p.idRof)!.add(t.data);
+  }
 
   return cfg.obiekty
     .filter((o) => o.kontroleMiesieczne && o.status !== 'nieaktywny')
@@ -559,6 +567,7 @@ function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | u
         status: statusObiektu(pozycje, odpuszczenia),
         ostatniaWizyta: teraz.wizyty.get(o.idRof) ?? wczesniej.wizyty.get(o.idRof),
         notatki: dane.notatki?.[String(o.idRof)] ?? {},
+        trzezwosc: [...(trzezwosc.get(o.idRof) ?? [])].sort(),
       };
     })
     .sort((a, b) => b.brakuje - a.brakuje || a.nazwa.localeCompare(b.nazwa, 'pl'));

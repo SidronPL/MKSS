@@ -101,8 +101,8 @@ export function Kontrole(ctx: Ctx) {
         )}
         <div class="kafle">
           <div class={`klik ${w.podsumowanie.normyWykonane < w.podsumowanie.normyCel ? 'zolty' : ''}`} onClick={() => setWidok('normy')}><b>{w.podsumowanie.normyWykonane}/{w.podsumowanie.normyCel}</b><span>normy{m.cele.korekta ? ` (baza ${m.cele.bazaSuma})` : ''}</span></div>
-          <div class={w.podsumowanie.pozycjeBrak ? 'zolty' : ''}><b>{w.podsumowanie.pozycjeBrak}</b><span>braki obiektów</span></div>
-          <div class={doWyjasnienia ? 'czerwony' : ''}><b>{doWyjasnienia}</b><span>do wyjaśnienia</span></div>
+          <div class={`klik ${w.podsumowanie.pozycjeBrak ? 'zolty' : ''}`} onClick={() => { ctx.ustawPanel(undefined); setWidok('obiekty'); }}><b>{w.podsumowanie.pozycjeBrak}</b><span>braki obiektów ›</span></div>
+          <div class={`klik ${doWyjasnienia ? 'czerwony' : ''}`} onClick={() => ctx.setZakladka('wyjasnij')}><b>{doWyjasnienia}</b><span>do wyjaśnienia ›</span></div>
           {dniDoKonca !== undefined && <div><b>{dniDoKonca}</b><span>dni do końca</span></div>}
           {m.obecnosc.wolne > 0 && <div class="klik" onClick={() => setWidok('nieobecnosci')}><b>{m.obecnosc.wolne}</b><span>moje dni wolne</span></div>}
           {poTerminie > 0 && <div class="czerwony klik" onClick={() => setWidok('sprawy')}><b>{poTerminie}</b><span>sprawy po terminie</span></div>}
@@ -258,29 +258,79 @@ function OznaczNorme({ ctx, m, norma, gotowe }: { ctx: Ctx; m: MiesiacKontroli; 
 
 const OPIS_STANU: Record<string, string> = { zrobione: '✓', poprzedni: '↺', brak: '·', nie_dotyczy: '–' };
 
+/** Checklista obiektu z wielokrotnym wyborem: zaznacz kilka pozycji i oznacz je jednym przyciskiem. */
+export function ChecklistaObiektu({ ctx, m, o, odswiez }: { ctx: Ctx; m: MiesiacKontroli; o: ObiektKontroli; odswiez: () => void }) {
+  const [wybrane, setWybrane] = useState<PozycjaMies[]>([]);
+  const [data, setData] = useState(dzisiaj().startsWith(m.okres) ? dzisiaj() : `${m.okres}-01`);
+  const [uwagiKorekty, setUwagiKorekty] = useState('');
+  const poz = (id: PozycjaMies) => o.pozycje.find((p) => p.pozycja === id)!;
+  const przelacz = (id: PozycjaMies) => setWybrane(wybrane.includes(id) ? wybrane.filter((x) => x !== id) : [...wybrane, id]);
+  const ustaw = async (lista: PozycjaMies[], stanZn: 'zrobione' | 'nie_dotyczy' | 'nie_wykonano' | null, dataZn?: string) => {
+    if (stanZn === 'zrobione' && !(dataZn ?? '').startsWith(m.okres)) return ctx.setKomunikat('Data spoza wybranego miesiąca.');
+    if (stanZn === 'nie_wykonano' && !uwagiKorekty.trim()) return ctx.setKomunikat('Wpisz, dlaczego wpis z ERPS jest błędny.');
+    const z = { ...m.dane.znaczniki };
+    let ile = 0;
+    for (const id of lista) {
+      const k = `${o.idRof}:${id}`;
+      if (stanZn === null) { delete z[k]; ile++; continue; }
+      if (stanZn === 'zrobione' && poz(id).zrodlo === 'erps') continue; // już zrobione wg ERPS
+      z[k] = { stan: stanZn, data: stanZn === 'zrobione' ? dataZn : undefined, uwagi: stanZn === 'nie_wykonano' ? uwagiKorekty.trim() : undefined, utworzono: new Date().toISOString() };
+      ile++;
+    }
+    await stan.zapiszKontrole({ ...m.dane, znaczniki: z });
+    setWybrane([]);
+    setUwagiKorekty('');
+    ctx.setKomunikat(`${o.nazwa}: zapisano ${ile} ${ile === 1 ? 'pozycję' : 'pozycje'}.`);
+    odswiez();
+  };
+  const jedna = wybrane.length === 1 ? poz(wybrane[0]) : undefined;
+  const zErps = wybrane.filter((id) => poz(id).zrodlo === 'erps');
+  const doOznaczenia = wybrane.filter((id) => poz(id).zrodlo !== 'erps');
+  const reczne = wybrane.filter((id) => m.dane.znaczniki[`${o.idRof}:${id}`]);
+  const brakujace = o.pozycje.filter((p) => p.stan === 'brak').map((p) => p.pozycja);
+  const alkBrak = poz('alkomat').stan === 'brak';
+  return (
+    <>
+      <div class="poz">
+        {o.pozycje.map((p) => {
+          const def = POZYCJE.find((x) => x.id === p.pozycja)!;
+          return (
+            <button class={`${p.stan} ${wybrane.includes(p.pozycja) ? 'wybrana' : ''}`} onClick={() => przelacz(p.pozycja)}>
+              <span>{wybrane.includes(p.pozycja) ? '☑' : OPIS_STANU[p.stan]} {def.skrot}</span>
+              <small>{p.korekta ? 'korekta' : p.daty.length ? p.daty.map(dm).join(',') : ' '}</small>
+            </button>
+          );
+        })}
+      </div>
+      {alkBrak && o.trzezwosc.length > 0 && (
+        <p class="drobny zolty">ERPS (ankieta): pytanie o trzeźwość = TAK {o.trzezwosc.map(dm).join(', ')}. Jeśli było badanie alkomatem – <button class="przycisk maly" style={{ marginTop: 0 }} onClick={() => ustaw(['alkomat'], 'zrobione', o.trzezwosc.at(-1))}>oznacz alkomat {dm(o.trzezwosc.at(-1)!)}</button></p>
+      )}
+      {!wybrane.length && brakujace.length > 1 && <button class="przycisk maly" onClick={() => setWybrane(brakujace)}>Zaznacz wszystkie brakujące ({brakujace.length})</button>}
+      {wybrane.length > 0 && (
+        <div class="formularz">
+          <p><b>Wybrane: {wybrane.map((id) => POZYCJE.find((x) => x.id === id)!.nazwa).join(', ')}</b></p>
+          {jedna?.korekta && <p class="zolty">Wpis z ERPS oznaczony jako niewykonany: {jedna.korekta}</p>}
+          {zErps.length > 0 && <p class="drobny">Już zrobione wg ERPS: {zErps.map((id) => `${POZYCJE.find((x) => x.id === id)!.skrot} ${poz(id).daty.map(dm).join(',')}`).join(' · ')}{jedna ? '. Jeśli wpis w ERPS jest błędny, oznacz „Nie wykonano” z wyjaśnieniem.' : ''}</p>}
+          {jedna?.zrodlo === 'erps' && <label>Wyjaśnienie korekty<input value={uwagiKorekty} onInput={(e) => setUwagiKorekty((e.target as HTMLInputElement).value)} placeholder="np. pomyłka typu w ERPS" /></label>}
+          {doOznaczenia.length > 0 && <label>Data wykonania<input type="date" value={data} onInput={(e) => setData((e.target as HTMLInputElement).value)} /></label>}
+          <div class="rzad">
+            {doOznaczenia.length > 0 && <button class="glowny" onClick={() => ustaw(doOznaczenia, 'zrobione', data)}>✓ Oznacz zrobione ({doOznaczenia.length})</button>}
+            {jedna?.zrodlo === 'erps' && <button onClick={() => ustaw(wybrane, 'nie_wykonano')}>Nie wykonano</button>}
+            <button onClick={() => ustaw(wybrane, 'nie_dotyczy')}>Nie dotyczy</button>
+            {reczne.length > 0 && <button class="niebezpieczny" onClick={() => ustaw(reczne, null)}>Usuń oznaczenie ({reczne.length})</button>}
+            <button onClick={() => setWybrane([])}>Anuluj</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 function Obiekty({ ctx, m, odswiez, sp }: { ctx: Ctx; m: MiesiacKontroli; odswiez: () => void; sp: SprawyCtx }) {
   const [filtr, setFiltr] = useState<'braki' | 'wszystkie'>('braki');
   const [sprawyDla, setSprawyDla] = useState<number | undefined>();
-  const [wybor, setWybor] = useState<{ idRof: number; poz: PozycjaMies } | undefined>();
   const [notatkiDla, setNotatkiDla] = useState<number | undefined>();
-  const [data, setData] = useState(dzisiaj().startsWith(m.okres) ? dzisiaj() : `${m.okres}-01`);
-  const [uwagiKorekty, setUwagiKorekty] = useState('');
   const lista = m.wynik.obiekty.filter((o) => filtr === 'wszystkie' || o.brakuje > 0);
-
-  const ustaw = async (o: ObiektKontroli, poz: PozycjaMies, stanZn: 'zrobione' | 'nie_dotyczy' | 'nie_wykonano' | null, dataZn?: string) => {
-    const k = `${o.idRof}:${poz}`;
-    const z = { ...m.dane.znaczniki };
-    if (stanZn === null) delete z[k];
-    else {
-      if (stanZn === 'zrobione' && !(dataZn ?? '').startsWith(m.okres)) return ctx.setKomunikat('Data spoza wybranego miesiąca.');
-      if (stanZn === 'nie_wykonano' && !uwagiKorekty.trim()) return ctx.setKomunikat('Wpisz, dlaczego wpis z ERPS jest błędny.');
-      z[k] = { stan: stanZn, data: stanZn === 'zrobione' ? dataZn : undefined, uwagi: stanZn === 'nie_wykonano' ? uwagiKorekty.trim() : undefined, utworzono: new Date().toISOString() };
-    }
-    await stan.zapiszKontrole({ ...m.dane, znaczniki: z });
-    setWybor(undefined);
-    setUwagiKorekty('');
-    odswiez();
-  };
 
   if (!m.wynik.obiekty.length) return <div class="karta">Brak obiektów z arkuszem miesięcznym. Zaimportuj konfiguracja_start.json (wersja 2).</div>;
   return (
@@ -289,10 +339,8 @@ function Obiekty({ ctx, m, odswiez, sp }: { ctx: Ctx; m: MiesiacKontroli; odswie
         <button class={`chip ${filtr === 'braki' ? 'aktywny' : ''}`} onClick={() => setFiltr('braki')}>Z brakami ({m.wynik.obiekty.filter((o) => o.brakuje).length})</button>
         <button class={`chip ${filtr === 'wszystkie' ? 'aktywny' : ''}`} onClick={() => setFiltr('wszystkie')}>Wszystkie ({m.wynik.obiekty.length})</button>
       </div>
-      <p class="drobny">✓ zrobione · ↺ w poprzednim miesiącu (cykl 2-mies.) · – nie dotyczy. Dotknij pozycji, żeby oznaczyć.</p>
+      <p class="drobny">✓ zrobione · ↺ w poprzednim miesiącu (cykl 2-mies.) · – nie dotyczy. Zaznacz jedną lub kilka pozycji, potem „Oznacz zrobione”.</p>
       {lista.map((o) => {
-        const zn = wybor?.idRof === o.idRof ? o.pozycje.find((p) => p.pozycja === wybor.poz) : undefined;
-        const znRecz = zn ? m.dane.znaczniki[`${o.idRof}:${zn.pozycja}`] : undefined;
         return (
           <div class="karta">
             <div class="rzad miedzy" style={{ margin: 0 }}>
@@ -301,45 +349,16 @@ function Obiekty({ ctx, m, odswiez, sp }: { ctx: Ctx; m: MiesiacKontroli; odswie
             </div>
             <p class="drobny">{o.trasa}{o.cykl === 'dwumiesieczny' ? ' · cykl 2-mies.' : ''}{o.ostatniaWizyta ? ` · ostatnia wizyta wg ERPS: ${dm(o.ostatniaWizyta)}` : ''}</p>
             {o.odpuszczone > 0 && <p class="drobny zolty">Urlop / L4: z {o.brakujeBazowo} {o.brakujeBazowo === 1 ? 'braku' : 'braków'} {o.odpuszczone} odpuszczon{o.odpuszczone === 1 ? 'y' : 'e'} – {o.brakuje ? `zostaje ${o.brakuje} (dowolna z brakujących)` : 'obiekt zamknięty'}.</p>}
-            <div class="poz">
-              {o.pozycje.map((p) => {
-                const def = POZYCJE.find((x) => x.id === p.pozycja)!;
-                return (
-                  <button class={`${p.stan} ${zn?.pozycja === p.pozycja ? 'wybrana' : ''}`} onClick={() => { setNotatkiDla(undefined); setWybor(zn?.pozycja === p.pozycja ? undefined : { idRof: o.idRof, poz: p.pozycja }); }}>
-                    <span>{OPIS_STANU[p.stan]} {def.skrot}</span>
-                    <small>{p.korekta ? 'korekta' : p.daty.length ? p.daty.map(dm).join(',') : ' '}</small>
-                  </button>
-                );
-              })}
-            </div>
-            {zn && (
-              <div class="formularz">
-                <p><b>{POZYCJE.find((x) => x.id === zn.pozycja)!.nazwa}</b>{zn.zrodlo ? <span class="drobny"> · źródło: {zn.zrodlo}</span> : ''}</p>
-                {zn.korekta && <p class="zolty">Wpis z ERPS oznaczony jako niewykonany: {zn.korekta}</p>}
-                {zn.zrodlo === 'erps' && (
-                  <>
-                    <p class="drobny">Wykonanie z ERPS ({zn.daty.map(dm).join(', ')}). Jeśli wpis w ERPS jest błędny, oznacz „Nie wykonano” z wyjaśnieniem.</p>
-                    <label>Wyjaśnienie korekty<input value={uwagiKorekty} onInput={(e) => setUwagiKorekty((e.target as HTMLInputElement).value)} placeholder="np. pomyłka typu w ERPS" /></label>
-                  </>
-                )}
-                {zn.zrodlo !== 'erps' && <label>Data wykonania<input type="date" value={data} onInput={(e) => setData((e.target as HTMLInputElement).value)} /></label>}
-                <div class="rzad">
-                  {zn.zrodlo !== 'erps' && <button class="glowny" onClick={() => ustaw(o, zn.pozycja, 'zrobione', data)}>Oznacz zrobione</button>}
-                  {zn.zrodlo === 'erps' && <button onClick={() => ustaw(o, zn.pozycja, 'nie_wykonano')}>Nie wykonano</button>}
-                  {zn.stan !== 'nie_dotyczy' && <button onClick={() => ustaw(o, zn.pozycja, 'nie_dotyczy')}>Nie dotyczy</button>}
-                  {znRecz && <button class="niebezpieczny" onClick={() => ustaw(o, zn.pozycja, null)}>Usuń oznaczenie</button>}
-                </div>
-              </div>
-            )}
+            <ChecklistaObiektu key={o.idRof} ctx={ctx} m={m} o={o} odswiez={odswiez} />
             {sprawyObiektu(sp.lista, o.idRof).length > 0 && sprawyDla !== o.idRof && (
               <p class="drobny">📌 {sprawyObiektu(sp.lista, o.idRof).map((x) => `${RODZAJ[x.rodzaj].ikona} ${x.opis}${x.termin ? ` (do ${dm(x.termin)})` : ''}`).join(' · ')}</p>
             )}
             {sprawyDla !== o.idRof && <LogistykaObiektu ctx={ctx} sp={sp} idRof={o.idRof} krotko />}
             <div class="rzad">
-              <button class="przycisk maly" onClick={() => { setWybor(undefined); setSprawyDla(undefined); setNotatkiDla(notatkiDla === o.idRof ? undefined : o.idRof); }}>
+              <button class="przycisk maly" onClick={() => { setSprawyDla(undefined); setNotatkiDla(notatkiDla === o.idRof ? undefined : o.idRof); }}>
                 {notatkiDla === o.idRof ? 'Zwiń notatki' : `Notatki${o.notatki.notatkaSpotkania || o.notatki.uwagi ? ' ●' : ''}`}
               </button>
-              <button class="przycisk maly" onClick={() => { setWybor(undefined); setNotatkiDla(undefined); setSprawyDla(sprawyDla === o.idRof ? undefined : o.idRof); }}>
+              <button class="przycisk maly" onClick={() => { setNotatkiDla(undefined); setSprawyDla(sprawyDla === o.idRof ? undefined : o.idRof); }}>
                 {sprawyDla === o.idRof ? 'Zwiń sprawy' : `📌 Sprawy${sprawyObiektu(sp.lista, o.idRof).length ? ` (${sprawyObiektu(sp.lista, o.idRof).length})` : ''}`}
               </button>
             </div>

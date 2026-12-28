@@ -4,7 +4,7 @@ import type { Ctx } from './App';
 import * as stan from '../store/stan';
 import type { MiesiacKontroli } from '../store/stan';
 import { statystykaMiesiaca } from '../core/statystyki';
-import { NORMA, type NormaId } from '../core/kontrole';
+import { NORMA, POZYCJE, type NormaId, type ObiektKontroli } from '../core/kontrole';
 import { OPIS_PRIORYTETU, maPowod, poDrodze, rekomendacje, wgTras, type Rekomendacja } from '../core/rekomendacje';
 import {
   DNI_NA_CWIARTKE, TYP_NIEOBECNOSCI, czyWeekend, dniMiesiaca, fmtUlamek, najblizszyDzienPracy, nieobecnoscDnia, swieto, tempo,
@@ -86,7 +86,7 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel }:
         <Chip aktywny={wszystkie} onClick={() => setWszystkie(!wszystkie)}>Pokaż wszystkie ({lista.length})</Chip>
       </div>
 
-      {tryb === 'ranking' && widoczne.map((r, i) => <KartaRek r={r} nr={i + 1} lista={lista} otworz={() => otworzPanel(r.idRof)} />)}
+      {tryb === 'ranking' && widoczne.map((r, i) => <KartaRek r={r} nr={i + 1} lista={lista} otworz={() => otworzPanel(r.idRof)} ob={m.wynik.obiekty.find((o) => o.idRof === r.idRof)} />)}
 
       {tryb === 'trasy' && wgTras(widoczne).map((g) => (
         <div class="karta">
@@ -121,7 +121,7 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel }:
   );
 }
 
-function KartaRek({ r, nr, lista, otworz }: { r: Rekomendacja; nr: number; lista: Rekomendacja[]; otworz: () => void }) {
+function KartaRek({ r, nr, lista, otworz, ob }: { r: Rekomendacja; nr: number; lista: Rekomendacja[]; otworz: () => void; ob?: ObiektKontroli }) {
   const szary = r.odpuszczony && !r.naMiejscu.length;
   const obok = poDrodze(lista, r);
   return (
@@ -134,6 +134,11 @@ function KartaRek({ r, nr, lista, otworz }: { r: Rekomendacja; nr: number; lista
         🧭 {r.trasa} · {r.wizytyMies} {r.wizytyMies === 1 ? 'wizyta' : 'wizyt'} w mies. · {r.dniOd === undefined ? 'brak wizyty w 2 mies.' : r.dniOd === 0 ? 'dziś' : `${r.dniOd} dni od wizyty`}
       </p>
       <p style={{ margin: '2px 0', fontSize: 14 }}>{r.powod}</p>
+      {ob && (
+        <p class="drobny" style={{ margin: '2px 0' }}>
+          ✅ {ob.pozycje.map((p) => `${POZYCJE.find((x) => x.id === p.pozycja)!.skrot} ${p.stan === 'zrobione' ? '✓' : p.stan === 'poprzedni' ? '↺' : p.stan === 'nie_dotyczy' ? '–' : '·'}`).join('  ')}{ob.brakuje ? ' · stuknij, aby oznaczyć' : ''}
+        </p>
+      )}
       {obok.length > 0 && <p class="drobny ok" style={{ margin: '2px 0' }}>Po drodze z trasy {r.trasa}: {obok.map((x) => x.nazwa).join(', ')}</p>}
     </div>
   );
