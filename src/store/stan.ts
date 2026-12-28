@@ -61,6 +61,10 @@ export async function wczytajConfig(): Promise<Config> {
 export async function zapiszConfig(c: Config): Promise<void> {
   const e = await wczytajEdycje();
   let zm = false;
+  for (const o of c.obiekty) {
+    const id = String(o.idRof);
+    if (e.obiektyDodane[id] && JSON.stringify(e.obiektyDodane[id]) !== JSON.stringify(o)) { e.obiektyDodane[id] = o; zm = true; }
+  }
   for (const [id, z] of Object.entries(e.obiektyCfg)) {
     const o = c.obiekty.find((x) => String(x.idRof) === id) as Record<string, unknown> | undefined;
     if (!o) continue;
@@ -113,11 +117,36 @@ export async function zapiszObiekt(idRof: number, karta: NotionObiekt | undefine
     if (Object.keys(z).length) e.obiekty[k] = z;
     else delete e.obiekty[k];
   }
+  if (e.obiektyDodane[String(idRof)]) {
+    e.obiektyDodane[String(idRof)] = cfgObiektu;
+    await db.zapisz('edycje', e);
+    return;
+  }
   const bazaCfg = (await wczytajConfigSurowy()).obiekty.find((o) => o.idRof === idRof);
   const zc = roznica(bazaCfg, cfgObiektu);
   if (Object.keys(zc).length) e.obiektyCfg[String(idRof)] = zc;
   else delete e.obiektyCfg[String(idRof)];
   await db.zapisz('edycje', e);
+}
+
+/** Dodaje obiekt (ręcznie albo z raportu ROF). Zapis w nakładce edycji – przetrwa reimport konfiguracji. */
+export async function dodajObiekt(o: ObiektConfig): Promise<void> {
+  const e = await wczytajEdycje();
+  e.obiektyDodane[String(o.idRof)] = o;
+  e.obiektyUsuniete = e.obiektyUsuniete.filter((x) => x !== o.idRof);
+  delete e.obiektyCfg[String(o.idRof)];
+  await db.zapisz('edycje', e);
+}
+
+/** Usuwa obiekt z listy (sprawy, magazyn i historia kontroli zostają). */
+export async function usunObiekt(idRof: number): Promise<void> {
+  const e = await wczytajEdycje();
+  delete e.obiektyDodane[String(idRof)];
+  delete e.obiektyCfg[String(idRof)];
+  if ((await wczytajConfigSurowy()).obiekty.some((o) => o.idRof === idRof) && !e.obiektyUsuniete.includes(idRof)) e.obiektyUsuniete.push(idRof);
+  await db.zapisz('edycje', e);
+  const c = await wczytajConfigSurowy();
+  if (c.obiekty.some((o) => o.idRof === idRof)) await db.zapisz('config', { ...c, obiekty: c.obiekty.filter((o) => o.idRof !== idRof) });
 }
 
 export async function przywrocObiekt(idRof: number, kluczKarty?: string): Promise<void> {

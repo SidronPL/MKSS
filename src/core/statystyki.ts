@@ -128,7 +128,7 @@ export function statystykaMiesiaca(dane: DaneKontroli, cfg: Config, opcje: { doD
     lista.push(o);
   }
   // moje obiekty z arkuszem miesięcznym bez wizyty – też w zestawieniu (z zerami)
-  const arkuszowe = cfg.obiekty.filter((o) => o.kontroleMiesieczne);
+  const arkuszowe = cfg.obiekty.filter((o) => o.kontroleMiesieczne && o.status !== 'nieaktywny');
   for (const m of arkuszowe) {
     const k = `moj:${m.idRof}`;
     if (!obiekty.has(k)) lista.push({ klucz: k, idRof: m.idRof, nazwa: m.nazwaNotion ?? m.nazwaKrotka ?? m.nazwaRof ?? String(m.idRof), kat: 'moj', wizyty: 0, czynnosci: 0, minuty: 0, dni: 0 });

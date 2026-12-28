@@ -42,6 +42,7 @@ export const ETYKIETY_STATUSU: Record<string, string> = {
   sporadyczny: 'sporadyczny',
   niedziele: 'niedziele niehandlowe',
   nie_moj: 'nie mój',
+  nieaktywny: 'nieaktywny',
   nieprzypisany: 'bez karty',
 };
 

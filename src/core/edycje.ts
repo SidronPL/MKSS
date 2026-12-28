@@ -9,9 +9,11 @@ export interface Edycje {
   pracownicy: Record<string, Zmiany<NotionPracownik>>; // klucz: id Notion | 'nazwa:…' | 'nowy:…' (cała karta dodana w aplikacji)
   obiekty: Record<string, Zmiany<NotionObiekt>>; // klucz: id karty Notion | 'rof:<idRof>' (karta dodana w aplikacji)
   obiektyCfg: Record<string, Zmiany<ObiektConfig>>; // klucz: idRof
+  obiektyDodane: Record<string, ObiektConfig>; // obiekty dodane w aplikacji (ręcznie albo z raportu ROF) – przetrwają reimport
+  obiektyUsuniete: number[]; // idRof usunięte z listy w aplikacji
 }
 
-export const pusteEdycje = (): Edycje => ({ pracownicy: {}, obiekty: {}, obiektyCfg: {} });
+export const pusteEdycje = (): Edycje => ({ pracownicy: {}, obiekty: {}, obiektyCfg: {}, obiektyDodane: {}, obiektyUsuniete: [] });
 
 const POMIN = new Set(['kluczEdycji', 'edytowano']);
 const rowne = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -69,6 +71,10 @@ export function zastosujObiekty(baza: NotionObiekt[], e: Edycje): NotionObiekt[]
 }
 
 export function zastosujCfg(cfg: Config, e: Edycje): Config {
-  if (!Object.keys(e.obiektyCfg).length) return cfg;
-  return { ...cfg, obiekty: cfg.obiekty.map((o) => { const z = e.obiektyCfg[String(o.idRof)]; return z ? nalóż(o, z) : o; }) };
+  const dod = e.obiektyDodane ?? {};
+  const us = new Set(e.obiektyUsuniete ?? []);
+  if (!Object.keys(e.obiektyCfg).length && !Object.keys(dod).length && !us.size) return cfg;
+  const obiekty = cfg.obiekty.filter((o) => !us.has(o.idRof)).map((o) => { const d = dod[String(o.idRof)]; if (d) return d; const z = e.obiektyCfg[String(o.idRof)]; return z ? nalóż(o, z) : o; });
+  for (const d of Object.values(dod)) if (!obiekty.some((o) => o.idRof === d.idRof)) obiekty.push(d);
+  return { ...cfg, obiekty };
 }

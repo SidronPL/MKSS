@@ -14,6 +14,7 @@ import { FormularzSprawy, KartaSprawy, LogistykaObiektu, NotatkiObiektu, type Sp
 import { FormularzLog } from './magazyn';
 import { FormularzObiektu } from './edycja';
 import { useDaneNotion } from './pracownicy';
+import { AkcjeObiektu, idRofTekst } from './obiektyZarz';
 
 const dm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 const hm = (min: number) => `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')}`;
@@ -71,12 +72,14 @@ export function PanelObiektu({ ctx, m, sp, idRof, okresy }: { ctx: Ctx; m: Miesi
           {ob && <span class={`etykieta ${ob.status === 'Zrobione' ? 'ok' : ob.status === 'W trakcie' ? 'zolty' : ''}`}>{ob.status}</span>}
         </div>
         {karta?.adres && <p class="drobny">{karta.adres}</p>}
-        <p class="drobny">🧭 {cfg.trasa ?? 'bez trasy'}{cfg.kontroleMiesieczne ? ` · kontrola ${cfg.cykl === 'dwumiesieczny' ? 'co 2 mies.' : 'co miesiąc'}` : ''}{cfg.minGodzin ? ` · min. ${cfg.minGodzin} h/mies.` : ''} · Id Rof {idRof}</p>
+        <p class="drobny">🧭 {cfg.trasa ?? 'bez trasy'}{cfg.kontroleMiesieczne ? ` · kontrola ${cfg.cykl === 'dwumiesieczny' ? 'co 2 mies.' : 'co miesiąc'}` : ''}{cfg.minGodzin ? ` · min. ${cfg.minGodzin} h/mies.` : ''} · {idRofTekst(idRof)}</p>
         {rek && <p class={rek.priorytet === 1 ? 'zolty' : 'drobny'}>{OPIS_PRIORYTETU[rek.priorytet]}: {rek.powody.join(' · ')}</p>}
         <div class="rzad">
           <button class="przycisk maly" onClick={() => setForm('edycja')}>✏️ Edytuj obiekt</button>
           {cfg.notionUrl && <a class="przycisk maly" href={cfg.notionUrl} target="_blank" rel="noopener">Notion</a>}
         </div>
+        <AkcjeObiektu ctx={ctx} cfg={cfg} poUsunieciu={zamknij} />
+        {cfg.status === 'nieaktywny' && <p class="zolty">Obiekt nieaktywny – nie liczy się do kontroli ani rankingu.</p>}
       </div>
 
       {/* --- braki alertowe i zgłoszenia --- */}

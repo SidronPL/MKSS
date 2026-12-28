@@ -51,3 +51,15 @@ describe('edycje lokalne (nakładka na Notion)', () => {
     expect(zastosujCfg(cfg, e).obiekty[0]).toEqual({ idRof: 1, trasa: 'B' });
   });
 });
+
+describe('obiekty dodane / usunięte w aplikacji', () => {
+  it('dodany obiekt przetrwa reimport, usunięty znika, edycja dodanego zastępuje go', async () => {
+    const { zastosujCfg, pusteEdycje } = await import('../src/core/edycje');
+    const cfg = { obiekty: [{ idRof: 1, nazwaKrotka: 'A', status: 'staly' }, { idRof: 2, nazwaKrotka: 'B', status: 'staly' }] } as never;
+    const e = { ...pusteEdycje(), obiektyDodane: { '-5': { idRof: -5, nazwaKrotka: 'Nowy', status: 'staly' } }, obiektyUsuniete: [2] } as never;
+    const w = zastosujCfg(cfg, e).obiekty;
+    expect(w.map((o) => o.idRof)).toEqual([1, -5]);
+    const e2 = { ...pusteEdycje(), obiektyDodane: { '1': { idRof: 1, nazwaKrotka: 'A', status: 'nieaktywny' } } } as never;
+    expect(zastosujCfg(cfg, e2).obiekty.find((o) => o.idRof === 1)?.status).toBe('nieaktywny');
+  });
+});

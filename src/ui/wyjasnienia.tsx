@@ -6,6 +6,7 @@ import * as stan from '../store/stan';
 import type { MiesiacKontroli } from '../store/stan';
 import { Wyjasnij } from './kontrole';
 import { Alerty } from './widoki';
+import { NoweZRof } from './obiektyZarz';
 
 /** Liczba otwartych wątpliwości: ERPS (bez „info”) + ROF (bez „info”). */
 export function liczWyjasnienia(k: MiesiacKontroli | undefined, rof: stan.Miesiac | undefined): { erps: number; rof: number } {
@@ -42,6 +43,7 @@ export function Wyjasnienia(ctx: Ctx) {
       {m ? <Wyjasnij ctx={ctx} m={m} odswiez={() => setWersja((v) => v + 1)} /> : <div class="karta">…</div>}
 
       <h3 class="sekcja">Kadry – eksport ROF{ctx.miesiac ? ` (${stan.nazwaOkresuKrotka(ctx.miesiac.okres)})` : ''}</h3>
+      <NoweZRof ctx={ctx} />
       {ctx.miesiac ? <Alerty {...ctx} /> : <div class="karta drobny">Brak importu ROF – tu pojawią się wątpliwości z eksportu (np. zmiana obiektu głównego, stawki, błędny PESEL).</div>}
     </>
   );

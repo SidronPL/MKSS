@@ -51,7 +51,8 @@ export interface AlertDecision {
   data: string;
 }
 
-export type StatusObiektu = 'staly' | 'sporadyczny' | 'niedziele' | 'nie_moj';
+export type StatusObiektu = 'staly' | 'sporadyczny' | 'niedziele' | 'nie_moj' | 'nieaktywny';
+export const STATUSY_OBIEKTU: StatusObiektu[] = ['staly', 'sporadyczny', 'niedziele', 'nie_moj', 'nieaktywny'];
 
 export interface ObiektConfig {
   idRof: number;

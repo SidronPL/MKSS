@@ -208,7 +208,7 @@ function OznaczNorme({ ctx, m, norma, gotowe }: { ctx: Ctx; m: MiesiacKontroli; 
   const [obiekt, setObiekt] = useState('');
   const [tekst, setTekst] = useState('');
   const [uwagi, setUwagi] = useState('');
-  const moje = m.config.obiekty.filter((o) => o.status !== 'nie_moj' && (o.kontroleMiesieczne || o.status !== 'staly'));
+  const moje = m.config.obiekty.filter((o) => o.status !== 'nie_moj' && o.status !== 'nieaktywny' && (o.kontroleMiesieczne || o.status !== 'staly'));
   const drugi = m.config.obiektyDrugi ?? [];
 
   const zapisz = async () => {
@@ -398,7 +398,7 @@ export function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; od
   const przypisania = m.wynik.alerty.filter((a) => a.nazwaErps);
   const normowe = m.wynik.alerty.filter((a) => !a.nazwaErps && (pokazZamkniete || !a.decyzja));
   const propozycje = przypisania.filter((a) => a.propozycja?.pewnosc === 'propozycja');
-  const moje = m.config.obiekty.filter((o) => o.status !== 'nie_moj');
+  const moje = m.config.obiekty.filter((o) => o.status !== 'nie_moj' && o.status !== 'nieaktywny');
 
   const przypisz = async (nazwy: string[], kat: KategoriaObiektu, idRof?: (n: string) => number | undefined) => {
     const c = await stan.wczytajConfig();
@@ -408,7 +408,7 @@ export function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; od
     ctx.setKomunikat(`Przypisano ${nazwy.length} nazw(y). Przypisanie obowiązuje też w kolejnych miesiącach.`);
     odswiez();
   };
-  const decyduj = async (a: AlertKontroli, status: 'zalicz' | 'odrzuc' | null) => {
+  const decyduj = async (a: AlertKontroli, status: 'zalicz' | 'odrzuc' | 'para' | null) => {
     const d = { ...m.dane.decyzje };
     if (status === null) delete d[a.id];
     else {
@@ -454,14 +454,15 @@ export function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; od
       {normowe.map((a) => (
         <div class={`karta alert ${a.poziom} ${a.decyzja ? 'zamkniety' : ''}`} onClick={() => setOtwarty(otwarty === a.id ? '' : a.id)}>
           <p>{a.opis}</p>
-          {a.decyzja && <p class="drobny">✓ {a.decyzja.status === 'zalicz' ? 'Zaliczone' : 'Odrzucone'}{a.decyzja.komentarz ? `: ${a.decyzja.komentarz}` : ''}</p>}
+          {a.decyzja && <p class="drobny">✓ {a.decyzja.status === 'para' ? 'Zaliczone jako para (mieszana)' : a.decyzja.status === 'zalicz' ? 'Zaliczone' : 'Odrzucone'}{a.decyzja.komentarz ? `: ${a.decyzja.komentarz}` : ''}</p>}
           {otwarty === a.id && (
             <div class="akcje" onClick={(e) => e.stopPropagation()}>
               {!a.decyzja ? (
                 <>
                   <textarea placeholder="Komentarz (opcjonalnie)" value={komentarz} onInput={(e) => setKomentarz((e.target as HTMLTextAreaElement).value)} />
                   <div class="rzad">
-                    <button class="glowny" onClick={() => decyduj(a, 'zalicz')}>Zalicz do normy</button>
+                    {a.para && <button class="glowny" onClick={() => decyduj(a, 'para')}>Zalicz jako parę (mieszana)</button>}
+                    <button class={a.para ? '' : 'glowny'} onClick={() => decyduj(a, 'zalicz')}>{a.para ? 'Zalicz pojedynczo' : 'Zalicz do normy'}</button>
                     <button onClick={() => decyduj(a, 'odrzuc')}>Nie zaliczaj</button>
                   </div>
                 </>

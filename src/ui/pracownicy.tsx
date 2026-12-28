@@ -10,6 +10,7 @@ import { RODZAJ_LOG, STATUS_LOG, STATUS_MUNDUR, pozycjeObiektu, tekstRozmiarow, 
 import { czyOtwarta, sprawyObiektu, type Sprawa } from '../core/sprawy';
 import { ETYKIETY_STATUSU, fmt } from './util';
 import { FormularzObiektu, FormularzPracownika } from './edycja';
+import { AkcjeObiektu, DodajObiekt, idRofTekst } from './obiektyZarz';
 
 function Chip({ aktywny, onClick, children }: { aktywny: boolean; onClick: () => void; children: preact.ComponentChildren }) {
   return <button class={`chip ${aktywny ? 'aktywny' : ''}`} onClick={onClick}>{children}</button>;
@@ -208,11 +209,13 @@ export function ObiektyNotion({ ctx }: { ctx: Ctx }) {
   const d = useDaneNotion(ctx.wersja);
   const [wybrany, setWybrany] = useState<number | undefined>();
   const [trasa, setTrasa] = useState('');
+  const [dodaj, setDodaj] = useState(false);
   if (!d) return <div class="karta">…</div>;
   if (!d.cfg.obiekty.length) return <div class="karta"><h2>Brak obiektów</h2><p>Zaimportuj konfiguracja_start.json (Więcej → Import).</p></div>;
   const aktywni = (id: number) => ludzieObiektuNotion(d.ludzie, d.cfg, id).filter((n) => !n.zwolniony);
   if (wybrany !== undefined) {
-    const o = d.cfg.obiekty.find((x) => x.idRof === wybrany)!;
+    const o = d.cfg.obiekty.find((x) => x.idRof === wybrany);
+    if (!o) { setWybrany(undefined); return null; }
     const karta = d.obiekty.find((k) => k.idRof === wybrany);
     const ludzie = aktywni(wybrany);
     return (
@@ -222,6 +225,8 @@ export function ObiektyNotion({ ctx }: { ctx: Ctx }) {
         <div class="karta">
           <h2>{nazwaCfg(o)}</h2>
           {o.nazwaRof && <p class="drobny">{o.nazwaRof}</p>}
+          <p class="drobny">{idRofTekst(o.idRof)} · {ETYKIETY_STATUSU[o.status ?? 'nieprzypisany']}</p>
+          <AkcjeObiektu ctx={ctx} cfg={o} poUsunieciu={() => setWybrany(undefined)} />
           <p class="drobny">Stan kadrowy z ROF (etat, zlecenie, orzeczeni, godziny) pojawi się po imporcie eksportu ROF. Poniżej liczby wpisane w Notion{karta?.stanKadrowy.stanNa ? ` (stan na: ${karta.stanKadrowy.stanNa})` : ''}:</p>
           <div class="kafle">
             <div><b>{ludzie.length}</b><span>karty Notion</span></div>
@@ -243,9 +248,10 @@ export function ObiektyNotion({ ctx }: { ctx: Ctx }) {
   const trasy = [...new Set(d.cfg.obiekty.map((o) => o.trasa ?? '').filter(Boolean))].sort();
   const lista = d.cfg.obiekty
     .filter((o) => !trasa || o.trasa === trasa)
-    .sort((a, b) => (a.trasa ?? 'zz').localeCompare(b.trasa ?? 'zz', 'pl') || nazwaCfg(a).localeCompare(nazwaCfg(b), 'pl'));
+    .sort((a, b) => Number(a.status === 'nieaktywny') - Number(b.status === 'nieaktywny') || (a.trasa ?? 'zz').localeCompare(b.trasa ?? 'zz', 'pl') || nazwaCfg(a).localeCompare(nazwaCfg(b), 'pl'));
   return (
     <>
+      {dodaj ? <DodajObiekt ctx={ctx} trasy={trasy} istniejace={d.cfg.obiekty} gotowe={() => setDodaj(false)} /> : <button class="glowny" onClick={() => setDodaj(true)}>+ Dodaj obiekt</button>}
       <div class="filtry">
         <Chip aktywny={trasa === ''} onClick={() => setTrasa('')}>Wszystkie</Chip>
         {trasy.map((t) => <Chip aktywny={trasa === t} onClick={() => setTrasa(t)}>{t}</Chip>)}

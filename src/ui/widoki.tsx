@@ -11,6 +11,7 @@ import { klucz, pasujeWzorzec } from '../core/text';
 import { ETYKIETY_POZIOMU, ETYKIETY_STATUSU, XLSX_MIME, fmt, indeksNotion, notionDla, zapiszPlik } from './util';
 import { ObiektyNotion, PracownicyNotion, StanKadrowyRof, useDaneNotion } from './pracownicy';
 import { FormularzPracownika } from './edycja';
+import { AkcjeObiektu, DodajObiekt, NoweZRof, idRofTekst } from './obiektyZarz';
 import { WERSJA, bladSekretu, ustawRodzajSekretu, type RodzajSekretu } from './App';
 
 // ======================= wspólne =======================
@@ -208,21 +209,27 @@ export function Obiekty(ctx: Ctx) {
   const m = ctx.miesiac;
   const [wybrany, setWybrany] = useState<number | undefined>();
   const [trasa, setTrasa] = useState<string>('');
+  const [dodaj, setDodaj] = useState(false);
   if (!m) return <ObiektyNotion ctx={ctx} />;
-  const ob = m.analiza.obiekty;
-  const trasy = [...new Set(ob.map((o) => o.trasa ?? '').filter(Boolean))].sort();
+  const ob = m.analiza.obiekty.filter((o) => o.status !== 'nieprzypisany');
+  const trasy = [...new Set(m.config.obiekty.map((o) => o.trasa ?? '').filter(Boolean))].sort();
   if (wybrany) {
     const o = ob.find((x) => x.idRof === wybrany);
     if (o) return <KartaObiektu ctx={ctx} o={o} wstecz={() => setWybrany(undefined)} />;
   }
+  const wRof = new Set(m.analiza.obiekty.flatMap((o) => o.idRofs));
+  const pozaRof = m.config.obiekty.filter((o) => !wRof.has(o.idRof) && !(o.idRofPolaczone ?? []).some((x) => wRof.has(x)) && o.status !== 'nie_moj');
+  const kolejnosc = (s: string) => (s === 'nieaktywny' ? 2 : s === 'nie_moj' ? 1 : 0);
   return (
     <>
+      <NoweZRof ctx={ctx} />
+      {dodaj ? <DodajObiekt ctx={ctx} trasy={trasy} istniejace={m.config.obiekty} gotowe={() => setDodaj(false)} /> : <button class="glowny" onClick={() => setDodaj(true)}>+ Dodaj obiekt</button>}
       <div class="filtry">
         <Chip aktywny={trasa === ''} onClick={() => setTrasa('')}>Wszystkie</Chip>
         {trasy.map((t) => <Chip aktywny={trasa === t} onClick={() => setTrasa(t)}>{t}</Chip>)}
       </div>
-      {ob.filter((o) => !trasa || o.trasa === trasa).map((o) => (
-        <div class={`karta klik ${o.status === 'nie_moj' ? 'wyszarz' : ''}`} onClick={() => setWybrany(o.idRof)}>
+      {ob.filter((o) => !trasa || o.trasa === trasa).sort((a, b) => kolejnosc(a.status) - kolejnosc(b.status)).map((o) => (
+        <div class={`karta klik ${o.status === 'nie_moj' || o.status === 'nieaktywny' ? 'wyszarz' : ''}`} onClick={() => setWybrany(o.idRof)}>
           <div class="rzad miedzy">
             <b>{o.nazwaKrotka}</b>
             <span class={`etykieta ${o.status}`}>{ETYKIETY_STATUSU[o.status]}</span>
@@ -235,6 +242,16 @@ export function Obiekty(ctx: Ctx) {
           </p>
         </div>
       ))}
+      {pozaRof.filter((o) => !trasa || o.trasa === trasa).length > 0 && <h3 class="sekcja">Bez danych w tym eksporcie ROF</h3>}
+      {pozaRof.filter((o) => !trasa || o.trasa === trasa).sort((a, b) => kolejnosc(a.status ?? '') - kolejnosc(b.status ?? '')).map((o) => (
+        <div class={`karta klik ${o.status === 'nieaktywny' ? 'wyszarz' : ''}`} onClick={() => ctx.ustawPanel(o.idRof)}>
+          <div class="rzad miedzy">
+            <b>{o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof}</b>
+            <span class={`etykieta ${o.status ?? ''}`}>{ETYKIETY_STATUSU[o.status ?? 'nieprzypisany']}</span>
+          </div>
+          <p class="drobny">{idRofTekst(o.idRof)}{o.trasa ? ` · ${o.trasa}` : ''} · panel obiektu ›</p>
+        </div>
+      ))}
     </>
   );
 }
@@ -243,6 +260,7 @@ function KartaObiektu({ ctx, o, wstecz }: { ctx: Ctx; o: ObiektStan; wstecz: () 
   const m = ctx.miesiac!;
   const osoby = o.osobyWszystkie.map((p) => m.analiza.osoby[p]).sort((a, b) => (b.godzNaObiekcie[o.idRof] ?? 0) - (a.godzNaObiekcie[o.idRof] ?? 0));
   const notion = indeksNotion(m.notion);
+  const cfgOb = m.config.obiekty.find((x) => x.idRof === o.idRof);
   return (
     <>
       <button class="wstecz" onClick={wstecz}>‹ Obiekty</button>
@@ -251,6 +269,7 @@ function KartaObiektu({ ctx, o, wstecz }: { ctx: Ctx; o: ObiektStan; wstecz: () 
         <h2>{o.nazwaKrotka}</h2>
         <p class="drobny">{o.nazwa}</p>
         <p class="drobny">Id Rof {o.idRofs.join(' + ')} (nadrzędny {o.idRof}) · Adinfo {o.idAdinfo} · {ETYKIETY_STATUSU[o.status]}{o.trasa ? ` · trasa ${o.trasa}` : ''}</p>
+        {cfgOb && <AkcjeObiektu ctx={ctx} cfg={cfgOb} poUsunieciu={wstecz} />}
       </div>
       <StanKadrowyRof ctx={ctx} o={o} />
       <h3>Osoby na obiekcie ({osoby.length}) – ★ obiekt główny</h3>
@@ -612,7 +631,7 @@ export function Wiecej(ctx: Ctx) {
                     <div class="rzad">
                       <select value={c?.status ?? ''} onChange={(e) => ustawObiekt(o.idRof, { status: ((e.target as HTMLSelectElement).value || undefined) as StatusObiektu })}>
                         <option value="">– bez karty –</option>
-                        {(['staly', 'sporadyczny', 'niedziele', 'nie_moj'] as const).map((s) => <option value={s}>{ETYKIETY_STATUSU[s]}</option>)}
+                        {(['staly', 'sporadyczny', 'niedziele', 'nie_moj', 'nieaktywny'] as const).map((s) => <option value={s}>{ETYKIETY_STATUSU[s]}</option>)}
                       </select>
                       <input placeholder="nazwa w wykazach" value={c?.nazwaKrotka ?? ''} onInput={(e) => ustawObiekt(o.idRof, { nazwaKrotka: (e.target as HTMLInputElement).value || undefined })} />
                     </div>

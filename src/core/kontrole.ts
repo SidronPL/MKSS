@@ -90,7 +90,7 @@ export interface ZnacznikMies {
 }
 
 export interface DecyzjaKontroli {
-  status: 'zalicz' | 'odrzuc';
+  status: 'zalicz' | 'odrzuc' | 'para'; // para: popołudniówka / nocka mieszana – zalicza własną i u drugiego kierownika
   komentarz: string;
   data: string;
 }
@@ -192,6 +192,7 @@ export interface Zaliczenie {
   powod?: string;
   wpisId?: string; // dla ręcznych
   rowniezErps?: boolean; // wpis ręczny opisujący tę samą kontrolę co wpis z ERPS (liczony raz)
+  para?: boolean; // można zaliczyć jako parę (mieszana)
 }
 
 export interface AlertKontroli {
@@ -201,6 +202,7 @@ export interface AlertKontroli {
   opis: string;
   decyzja?: DecyzjaKontroli;
   nazwaErps?: string; // gdy alert dotyczy przypisania obiektu
+  para?: boolean;
   propozycja?: Przypisanie;
 }
 
@@ -322,7 +324,7 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
 
   const decyzja = (z: Zaliczenie) => {
     const d = dane.decyzje[z.id];
-    if (z.status === 'do_decyzji' && d) z.status = d.status === 'zalicz' ? 'zaliczone' : 'odrzucone';
+    if (z.status === 'do_decyzji' && d) z.status = d.status === 'odrzuc' ? 'odrzucone' : 'zaliczone';
     return z;
   };
 
@@ -330,11 +332,13 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   const pierwszyNast = nastepny ? `${nastepny.okres}-01` : '';
   const wierszeNorm = [...dane.wiersze, ...(nastepny?.wiersze ?? []).filter((w) => w.data === pierwszyNast && naMinuty(w.od) < GODZINA_DOBY)];
   // wpisy z typem popołudniowej / nocnej, ale poza oknem godzin: jedna pozycja do decyzji na dzień (nie po jednej na obiekt)
-  const pozaOknem = new Map<string, { norma: NormaId; data: string; okno: string; typ: string; w: ErpsWiersz[]; obiekty: string[]; idRof?: number }>();
+  const pozaOknem = new Map<string, { norma: NormaId; data: string; okno: string; typ: string; w: ErpsWiersz[]; obiekty: string[]; idRof?: number; drugi: boolean; wlasny: boolean }>();
   const dodajPozaOknem = (norma: NormaId, w: ErpsWiersz, obiekt: string, okno: string, typ: string, idRof?: number) => {
     const data = dataRozliczenia(w.data, w.od);
-    const k = `${norma}|${data}`;
-    const g = pozaOknem.get(k) ?? { norma, data, okno, typ, w: [], obiekty: [], idRof };
+    const noc = norma === 'nocWlasna' || norma === 'nocDrugi';
+    const k = `${noc ? 'noc' : 'popo'}|${data}`;
+    const g = pozaOknem.get(k) ?? { norma: noc ? 'nocWlasna' : 'popoWlasna', data, okno, typ, w: [], obiekty: [], idRof, drugi: false, wlasny: false };
+    if (norma === 'popoDrugi' || norma === 'nocDrugi') g.drugi = true; else g.wlasny = true;
     g.w.push(w);
     if (!g.obiekty.includes(obiekt)) g.obiekty.push(obiekt);
     pozaOknem.set(k, g);
@@ -386,16 +390,28 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   }
 
   for (const g of pozaOknem.values()) {
-    if (zaliczenia.some((z) => z.norma === g.norma && z.data === g.data && z.status === 'zaliczone')) continue; // dzień i tak zaliczony
+    const noc = g.norma === 'nocWlasna';
+    const wl: NormaId = noc ? 'nocWlasna' : 'popoWlasna';
+    const dr: NormaId = noc ? 'nocDrugi' : 'popoDrugi';
+    const norma = g.wlasny || !g.drugi ? wl : dr;
+    const idG = `ERPS:poza-${noc ? 'noc' : 'popo'}:${g.data}`;
+    const dec = dane.decyzje[idG];
     const od = g.w.map((x) => x.od).sort()[0];
     const doG = g.w.map((x) => x.do).sort().at(-1)!;
     const sw = swieta(+g.data.slice(0, 4)).get(g.data);
     const dzienTyg = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'][new Date(`${g.data}T12:00:00`).getDay()];
     const obiekty = g.obiekty.length > 3 ? `${g.obiekty.slice(0, 3).join(', ')} +${g.obiekty.length - 3}` : g.obiekty.join(', ');
+    const baza = { data: g.data, od, do: doG, minuty: g.w.reduce((a, x) => a + x.minuty, 0), obiekt: obiekty, idRof: g.obiekty.length === 1 ? g.idRof : undefined, zrodlo: 'erps' as const };
+    if (dec?.status === 'para') {
+      // popołudniówka / nocka mieszana: liczy się jako para – własna + u drugiego kierownika
+      zaliczenia.push({ ...baza, id: idG, norma: wl, status: 'zaliczone', powod: `mieszana (para)${dec.komentarz ? ` – ${dec.komentarz}` : ''}` });
+      zaliczenia.push({ ...baza, id: `${idG}:para`, norma: dr, status: 'zaliczone', powod: 'mieszana (para)' });
+      continue;
+    }
+    if (!dec && zaliczenia.some((z) => z.norma === norma && z.data === g.data && z.status === 'zaliczone')) continue; // dzień i tak zaliczony
     zaliczenia.push(decyzja({
-      id: `ERPS:poza-${g.norma}:${g.data}`, norma: g.norma, data: g.data, od, do: doG, minuty: g.w.reduce((a, x) => a + x.minuty, 0),
-      obiekt: obiekty, idRof: g.obiekty.length === 1 ? g.idRof : undefined, zrodlo: 'erps', status: 'do_decyzji',
-      powod: `${g.w.length === 1 ? 'wpis' : `${g.w.length} wpisów`} z typem „Kontrola ${g.typ}” w godz. ${od}–${doG}, poza oknem ${g.okno} (${dzienTyg}${sw ? `, ${sw}` : ''}) – zalicz dzień, jeśli to była ta kontrola; inaczej „Nie zaliczaj”`,
+      ...baza, id: idG, norma, status: 'do_decyzji', para: true,
+      powod: `${g.w.length === 1 ? 'wpis' : `${g.w.length} wpisów`} z typem „Kontrola ${g.typ}” w godz. ${od}–${doG}, poza oknem ${g.okno} (${dzienTyg}${sw ? `, ${sw}` : ''})${g.drugi && g.wlasny ? ' – obiekty własne i drugiego kierownika' : ''}. Mieszana → „Zalicz jako parę”`,
     }));
   }
 
@@ -442,7 +458,7 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   // --- alerty dla pozycji do decyzji
   for (const z of zaliczenia) {
     if (z.status === 'zaliczone' && !dane.decyzje[z.id]) continue;
-    alerty.push({ id: z.id, kod: `NORMA_${z.norma.toUpperCase()}`, poziom: z.status === 'do_decyzji' ? 'ostrzezenie' : 'info', opis: `${NORMA[z.norma].nazwa} ${fmtData(z.data)} ${z.od ?? ''} – ${z.obiekt}: ${z.powod ?? ''}`.trim(), decyzja: dane.decyzje[z.id] });
+    alerty.push({ id: z.id, kod: `NORMA_${z.norma.toUpperCase()}`, poziom: z.status === 'do_decyzji' ? 'ostrzezenie' : 'info', opis: `${NORMA[z.norma].nazwa} ${fmtData(z.data)} ${z.od ?? ''} – ${z.obiekt}: ${z.powod ?? ''}`.trim(), decyzja: dane.decyzje[z.id], para: z.para });
   }
 
   // --- normy: liczenie unikalne
@@ -510,7 +526,7 @@ function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | u
   const wczesniej = zErps(poprzedni);
 
   return cfg.obiekty
-    .filter((o) => o.kontroleMiesieczne)
+    .filter((o) => o.kontroleMiesieczne && o.status !== 'nieaktywny')
     .map((o) => {
       const cykl = o.cykl ?? 'miesieczny';
       const pozycje: PozycjaObiektu[] = POZYCJE.map(({ id }) => {

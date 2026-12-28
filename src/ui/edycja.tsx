@@ -140,7 +140,7 @@ export function FormularzObiektu({ idRof, cfg, karta, trasy, gotowe, anuluj }: {
       <label>Status
         <select value={c.status ?? ''} onChange={(e) => uc({ status: (tekst(e) || undefined) as StatusObiektu | undefined })}>
           <option value="">– nieprzypisany –</option>
-          {(['staly', 'sporadyczny', 'niedziele', 'nie_moj'] as StatusObiektu[]).map((s) => <option value={s}>{ETYKIETY_STATUSU[s]}</option>)}
+          {(['staly', 'sporadyczny', 'niedziele', 'nie_moj', 'nieaktywny'] as StatusObiektu[]).map((s) => <option value={s}>{ETYKIETY_STATUSU[s]}</option>)}
         </select>
       </label>
       <label class="wybor"><input type="checkbox" checked={!!c.kontroleMiesieczne} onChange={() => uc({ kontroleMiesieczne: !c.kontroleMiesieczne })} /> Kontrola obiektu (arkusz miesięczny)</label>
