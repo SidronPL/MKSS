@@ -153,7 +153,7 @@ export function FormularzLog({ d, zapisz, urlop: urlopP, edytuj, idRofStart }: {
   const [od, setOd] = useState(edytuj?.urlopOd ?? '');
   const [doD, setDoD] = useState(edytuj?.urlopDo ?? '');
   const [tytul, setTytul] = useState(edytuj?.tytul ?? '');
-  const obiekty = [...d.cfg.obiekty].sort((a, b) => nazwaCfg(a).localeCompare(nazwaCfg(b), 'pl'));
+  const obiekty = d.cfg.obiekty.filter((o) => o.status !== 'nieaktywny').sort((a, b) => nazwaCfg(a).localeCompare(nazwaCfg(b), 'pl'));
   const ludzie = d.ludzie.filter((n) => !n.zwolniony && (!idRof || String(idRofNotion(n, d.cfg)) === idRof));
   const przelacz = (x: string) => setPrzedmioty(przedmioty.includes(x) ? przedmioty.filter((y) => y !== x) : [...przedmioty, x]);
   const ok = (!!idRof || (!!edytuj && !!edytuj.obiektTekst)) && (przedmioty.length > 0 || !!edytuj);

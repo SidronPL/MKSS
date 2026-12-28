@@ -3,15 +3,17 @@
 import type { Config } from './types';
 import { POZYCJE, type ObiektKontroli, type WynikKontroli } from './kontrole';
 import type { StatMiesiaca } from './statystyki';
-import { czyOtwarta, type Sprawa } from './sprawy';
-import { czyOtwartaLog, RODZAJ_LOG, type Magazyn } from './magazyn';
+import { czyOtwarta, czyPoTerminie, type Sprawa } from './sprawy';
+import { czyOtwartaLog, poTerminie, RODZAJ_LOG, type Magazyn } from './magazyn';
 
-export type Priorytet = 1 | 2 | 3 | 4;
+export type Priorytet = 1 | 2 | 3 | 4 | 5 | 6;
 export const OPIS_PRIORYTETU: Record<Priorytet, string> = {
   1: 'Nieodwiedzony w cyklu',
   2: 'Mało wizyt / dawno',
   3: 'Brak godzin do normy',
   4: 'Checklista / sprawy na miejscu',
+  5: 'Pilne do załatwienia na miejscu',
+  6: 'Do załatwienia na miejscu',
 };
 
 export interface Rekomendacja {
@@ -63,9 +65,13 @@ export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis, odpuszcz
     const KROTKO: Record<string, string> = { alkomat: 'alkomat', spotkanie: 'spotkanie', pilot: 'pilot', szkolenie: 'szkolenie' };
     // po odliczeniu urlopu / L4: obiekt bez braków = pusta lista; inaczej brakujące pozycje (wystarczy o.brakuje z nich)
     const brakiChecklisty = o.brakuje === 0 ? [] : o.pozycje.filter((p) => p.stan === 'brak').map((p) => KROTKO[p.pozycja] ?? POZYCJE.find((x) => x.id === p.pozycja)!.nazwa.toLowerCase());
+    const spr = sprawy.filter((s) => s.idRof === o.idRof && czyOtwarta(s));
+    const log = magazyn.logistyka.filter((l) => l.idRof === o.idRof && czyOtwartaLog(l) && l.rodzaj !== 'zamowic');
+    // pilne: sprawa ważna / po terminie, logistyka pilna / po terminie
+    const pilneNaMiejscu = spr.some((s) => s.wazne || czyPoTerminie(s, dzis)) || log.some((l) => l.pilne || poTerminie(l, dzis));
     const naMiejscu = [
-      ...sprawy.filter((s) => s.idRof === o.idRof && czyOtwarta(s)).map((s) => s.opis),
-      ...magazyn.logistyka.filter((l) => l.idRof === o.idRof && czyOtwartaLog(l) && l.rodzaj !== 'zamowic').map((l) => `${RODZAJ_LOG[l.rodzaj].nazwa.toLowerCase()}: ${l.przedmioty.join(', ') || l.tytul}`),
+      ...spr.map((s) => s.opis),
+      ...log.map((l) => `${RODZAJ_LOG[l.rodzaj].nazwa.toLowerCase()}: ${l.przedmioty.join(', ') || l.tytul}`),
       ...magazyn.mundury.filter((z) => z.idRof === o.idRof && (z.status === 'na_obiekcie' || z.status === 'do_odbioru')).map((z) => `mundur ${z.pracownik}: ${z.status === 'na_obiekcie' ? 'odebrać kartę mundurową' : 'dowieźć z biura'}`),
     ];
 
@@ -77,11 +83,13 @@ export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis, odpuszcz
     if (brakiChecklisty.length) powody.push(`checklista: ${brakiChecklisty.length === o.pozycje.length ? 'wszystko' : brakiChecklisty.join(', ')}${o.odpuszczone ? ` (wystarczy ${o.brakuje} – urlop / L4)` : ''}`);
     if (!powody.length) powody.push(`${wizytyMies} ${wizytyMies === 1 ? 'wizyta' : 'wizyt'} w miesiącu${dniOd !== undefined ? `, ostatnio ${dniOd} dni temu` : ''}`);
 
-    const priorytet: Priorytet = wymagaWizyty ? 1 : brakGodzin !== undefined ? 3 : brakiChecklisty.length || naMiejscu.length ? 4 : 2;
+    const priorytet: Priorytet = naMiejscu.length && pilneNaMiejscu ? 5 : wymagaWizyty ? 1 : naMiejscu.length ? 6 : brakGodzin !== undefined ? 3 : brakiChecklisty.length ? 4 : 2;
     // w obrębie priorytetu: mniej wizyt i dłużej od ostatniej → wyżej; dodatkowe powody podbijają
     const wynikPkt =
-      (odpuszczony ? -20000 : 0) +
+      (odpuszczony && !naMiejscu.length ? -20000 : 0) + // urlop / L4 odpuszcza kontrole, nie sprawy do załatwienia
       (wymagaWizyty ? 10000 : 0) +
+      // sprawy / dostawy na miejscu: pilne na samą górę, zwykłe tuż pod nieodwiedzonymi
+      (naMiejscu.length ? (pilneNaMiejscu ? 20000 : 9000) : 0) +
       (brakGodzin !== undefined ? 3000 + brakGodzin * 50 : 0) +
       (brakiChecklisty.length + naMiejscu.length) * 400 +
       Math.max(0, 10 - wizytyMies) * 100 +
@@ -95,7 +103,7 @@ export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis, odpuszcz
 }
 
 /** Czy obiekt ma realny powód wizyty (poza samym porządkiem „mało wizyt”). */
-export const maPowod = (r: Rekomendacja) => !r.odpuszczony && (r.wymagaWizyty || r.brakGodzin !== undefined || r.brakiChecklisty.length > 0 || r.naMiejscu.length > 0);
+export const maPowod = (r: Rekomendacja) => r.naMiejscu.length > 0 || (!r.odpuszczony && (r.wymagaWizyty || r.brakGodzin !== undefined || r.brakiChecklisty.length > 0));
 
 export interface GrupaTrasy {
   trasa: string;

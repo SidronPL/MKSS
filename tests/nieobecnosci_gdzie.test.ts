@@ -106,10 +106,11 @@ describe('Gdzie jechać', () => {
   const stat = { obiekty: [{ kat: 'moj', idRof: 1, wizyty: 1, minuty: 60 }, { kat: 'moj', idRof: 3, wizyty: 2, minuty: 120 }, { kat: 'moj', idRof: 5, wizyty: 3, minuty: 300 }] } as unknown as StatMiesiaca;
   const cfg = { ...DEFAULT_CONFIG, obiekty: [{ idRof: 5, minGodzin: 16 }] } as unknown as Config;
   const lista = rekomendacje({ wynik, stat, cfg, sprawy: [{ id: 's', idRof: 1, rodzaj: 'inne', opis: 'odebrać klucze', wazne: false, status: 'otwarta', utworzono: '', historia: [] }], magazyn: { logistyka: [], mundury: [] }, dzis: '2026-12-20' });
-  it('kolejność: nieodwiedzony > brak godzin > checklista/sprawy', () => {
-    expect(lista.map((r) => r.idRof).slice(0, 2)).toEqual([2, 5]);
+  it('kolejność: nieodwiedzony > sprawa na miejscu (niepilna) > brak godzin > checklista', () => {
+    expect(lista.map((r) => r.idRof).slice(0, 3)).toEqual([2, 1, 5]);
     expect(lista[0]).toMatchObject({ priorytet: 1, wymagaWizyty: true });
-    expect(lista[1].brakGodzin).toBe(11);
+    expect(lista[1]).toMatchObject({ priorytet: 6 });
+    expect(lista[2].brakGodzin).toBe(11);
     expect(lista.find((r) => r.idRof === 4)?.wymagaWizyty).toBe(false); // 2-mies., wizyta w listopadzie
     expect(lista.find((r) => r.idRof === 1)?.powod).toContain('odebrać klucze');
   });
@@ -117,6 +118,11 @@ describe('Gdzie jechać', () => {
     const l = rekomendacje({ wynik, stat, cfg, sprawy: [], magazyn: { logistyka: [], mundury: [] }, dzis: '2026-12-20', odpuszczone: [2] });
     expect(l[l.length - 1]).toMatchObject({ idRof: 2, odpuszczony: true, wymagaWizyty: false });
     expect(maPowod(l[l.length - 1])).toBe(false);
+  });
+  it('pilna sprawa na miejscu idzie na samą górę, także przy urlopie', () => {
+    const l = rekomendacje({ wynik, stat, cfg, sprawy: [{ id: 'x', idRof: 3, rodzaj: 'inne', opis: 'dowieźć książkę', status: 'otwarta', wazne: true, utworzono: '2026-12-01', historia: [] } as never], magazyn: { logistyka: [], mundury: [] }, dzis: '2026-12-20', odpuszczone: [3] });
+    expect(l[0]).toMatchObject({ idRof: 3, priorytet: 5 });
+    expect(maPowod(l[0])).toBe(true);
   });
   it('po drodze i grupy tras', () => {
     const r2 = lista.find((r) => r.idRof === 2)!;

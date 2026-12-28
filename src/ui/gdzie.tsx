@@ -122,12 +122,13 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel }:
 }
 
 function KartaRek({ r, nr, lista, otworz }: { r: Rekomendacja; nr: number; lista: Rekomendacja[]; otworz: () => void }) {
+  const szary = r.odpuszczony && !r.naMiejscu.length;
   const obok = poDrodze(lista, r);
   return (
-    <div class={`karta klik ${r.priorytet === 1 && !r.odpuszczony ? 'ostrzezenie' : ''} ${r.odpuszczony ? 'wyszarz' : ''}`} onClick={otworz}>
+    <div class={`karta klik ${(r.priorytet === 1 || r.priorytet === 5) && !szary ? 'ostrzezenie' : ''} ${szary ? 'wyszarz' : ''}`} onClick={otworz}>
       <div class="rzad miedzy" style={{ margin: 0 }}>
         <b>{nr}. {r.nazwa} ›</b>
-        <span class={`etykieta ${r.priorytet === 1 && !r.odpuszczony ? 'zolty' : ''}`}>{r.odpuszczony ? 'Odpuszczony (urlop / L4)' : OPIS_PRIORYTETU[r.priorytet]}</span>
+        <span class={`etykieta ${(r.priorytet === 1 || r.priorytet === 5) && !szary ? 'zolty' : ''}`}>{szary ? 'Odpuszczony (urlop / L4)' : OPIS_PRIORYTETU[r.priorytet]}</span>
       </div>
       <p class="drobny" style={{ margin: '2px 0' }}>
         🧭 {r.trasa} · {r.wizytyMies} {r.wizytyMies === 1 ? 'wizyta' : 'wizyt'} w mies. · {r.dniOd === undefined ? 'brak wizyty w 2 mies.' : r.dniOd === 0 ? 'dziś' : `${r.dniOd} dni od wizyty`}

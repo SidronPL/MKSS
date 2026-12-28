@@ -73,7 +73,7 @@ export function PanelObiektu({ ctx, m, sp, idRof, okresy }: { ctx: Ctx; m: Miesi
         </div>
         {karta?.adres && <p class="drobny">{karta.adres}</p>}
         <p class="drobny">🧭 {cfg.trasa ?? 'bez trasy'}{cfg.kontroleMiesieczne ? ` · kontrola ${cfg.cykl === 'dwumiesieczny' ? 'co 2 mies.' : 'co miesiąc'}` : ''}{cfg.minGodzin ? ` · min. ${cfg.minGodzin} h/mies.` : ''} · {idRofTekst(idRof)}</p>
-        {rek && <p class={rek.priorytet === 1 ? 'zolty' : 'drobny'}>{OPIS_PRIORYTETU[rek.priorytet]}: {rek.powody.join(' · ')}</p>}
+        {rek && <p class={rek.priorytet === 1 || rek.priorytet === 5 ? 'zolty' : 'drobny'}>{OPIS_PRIORYTETU[rek.priorytet]}: {rek.powody.join(' · ')}</p>}
         <div class="rzad">
           <button class="przycisk maly" onClick={() => setForm('edycja')}>✏️ Edytuj obiekt</button>
           {cfg.notionUrl && <a class="przycisk maly" href={cfg.notionUrl} target="_blank" rel="noopener">Notion</a>}

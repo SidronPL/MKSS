@@ -866,7 +866,7 @@ export function FormularzSprawy({ ctx, cfg, sp, idRof, rodzajStart, gotowe }: { 
         <label>Obiekt
           <select value={obiekt} onChange={(e) => setObiekt((e.target as HTMLSelectElement).value)}>
             <option value="">— ogólna (bez obiektu) —</option>
-            <optgroup label="Moje">{cfg.obiekty.map((o) => <option value={String(o.idRof)}>{o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? o.idRof}</option>)}</optgroup>
+            <optgroup label="Moje">{cfg.obiekty.filter((o) => o.status !== 'nieaktywny').map((o) => <option value={String(o.idRof)}>{o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? o.idRof}</option>)}</optgroup>
             {cfg.obiektyDrugi.length > 0 && <optgroup label={DK()}>{cfg.obiektyDrugi.map((o) => <option value={String(o.idRof)}>{o.nazwa}</option>)}</optgroup>}
             <option value="inne">inny (wpisz)…</option>
           </select>

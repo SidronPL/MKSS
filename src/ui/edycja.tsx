@@ -24,7 +24,7 @@ export function FormularzPracownika({ n: nP, nowa, cfg, ludzie, magazyn, gotowe,
   const u = (p: Partial<NotionPracownik>) => setF({ ...f, ...p });
   const r = f.rozmiary ?? {};
   const ur = (p: Partial<RozmiaryOsoby>) => u({ rozmiary: { ...r, ...p } });
-  const obiekty = [...cfg.obiekty].sort((a, b) => nazwaO(a).localeCompare(nazwaO(b), 'pl'));
+  const obiekty = cfg.obiekty.filter((o) => o.status !== 'nieaktywny').sort((a, b) => nazwaO(a).localeCompare(nazwaO(b), 'pl'));
 
   const zapisz = async () => {
     const nazwa = f.nazwa.trim().replace(/\s+/g, ' ');

@@ -210,6 +210,7 @@ export function ObiektyNotion({ ctx }: { ctx: Ctx }) {
   const [wybrany, setWybrany] = useState<number | undefined>();
   const [trasa, setTrasa] = useState('');
   const [dodaj, setDodaj] = useState(false);
+  const [pokazNieakt, setPokazNieakt] = useState(false);
   if (!d) return <div class="karta">…</div>;
   if (!d.cfg.obiekty.length) return <div class="karta"><h2>Brak obiektów</h2><p>Zaimportuj konfiguracja_start.json (Więcej → Import).</p></div>;
   const aktywni = (id: number) => ludzieObiektuNotion(d.ludzie, d.cfg, id).filter((n) => !n.zwolniony);
@@ -246,8 +247,9 @@ export function ObiektyNotion({ ctx }: { ctx: Ctx }) {
     );
   }
   const trasy = [...new Set(d.cfg.obiekty.map((o) => o.trasa ?? '').filter(Boolean))].sort();
+  const nieakt = d.cfg.obiekty.filter((o) => o.status === 'nieaktywny').length;
   const lista = d.cfg.obiekty
-    .filter((o) => !trasa || o.trasa === trasa)
+    .filter((o) => (o.status === 'nieaktywny') === pokazNieakt && (!trasa || o.trasa === trasa))
     .sort((a, b) => Number(a.status === 'nieaktywny') - Number(b.status === 'nieaktywny') || (a.trasa ?? 'zz').localeCompare(b.trasa ?? 'zz', 'pl') || nazwaCfg(a).localeCompare(nazwaCfg(b), 'pl'));
   return (
     <>
@@ -255,6 +257,7 @@ export function ObiektyNotion({ ctx }: { ctx: Ctx }) {
       <div class="filtry">
         <Chip aktywny={trasa === ''} onClick={() => setTrasa('')}>Wszystkie</Chip>
         {trasy.map((t) => <Chip aktywny={trasa === t} onClick={() => setTrasa(t)}>{t}</Chip>)}
+        {nieakt > 0 && <Chip aktywny={pokazNieakt} onClick={() => setPokazNieakt(!pokazNieakt)}>Nieaktywne ({nieakt})</Chip>}
       </div>
       <p class="drobny">Obiekty z konfiguracji ({d.cfg.obiekty.length}). Godziny i stan kadrowy z ROF po imporcie eksportu.</p>
       {lista.map((o) => {

@@ -210,7 +210,10 @@ export function Obiekty(ctx: Ctx) {
   const [wybrany, setWybrany] = useState<number | undefined>();
   const [trasa, setTrasa] = useState<string>('');
   const [dodaj, setDodaj] = useState(false);
+  const [pokazNieakt, setPokazNieakt] = useState(false);
   if (!m) return <ObiektyNotion ctx={ctx} />;
+  const nieakt = m.analiza.obiekty.filter((o) => o.status === 'nieaktywny').length + m.config.obiekty.filter((o) => o.status === 'nieaktywny' && !m.analiza.obiekty.some((x) => x.idRofs.includes(o.idRof))).length;
+  const widac = (st?: string) => (st === 'nieaktywny') === pokazNieakt;
   const ob = m.analiza.obiekty.filter((o) => o.status !== 'nieprzypisany');
   const trasy = [...new Set(m.config.obiekty.map((o) => o.trasa ?? '').filter(Boolean))].sort();
   if (wybrany) {
@@ -218,7 +221,7 @@ export function Obiekty(ctx: Ctx) {
     if (o) return <KartaObiektu ctx={ctx} o={o} wstecz={() => setWybrany(undefined)} />;
   }
   const wRof = new Set(m.analiza.obiekty.flatMap((o) => o.idRofs));
-  const pozaRof = m.config.obiekty.filter((o) => !wRof.has(o.idRof) && !(o.idRofPolaczone ?? []).some((x) => wRof.has(x)) && o.status !== 'nie_moj');
+  const pozaRof = m.config.obiekty.filter((o) => !wRof.has(o.idRof) && !(o.idRofPolaczone ?? []).some((x) => wRof.has(x)) && o.status !== 'nie_moj' && widac(o.status));
   const kolejnosc = (s: string) => (s === 'nieaktywny' ? 2 : s === 'nie_moj' ? 1 : 0);
   return (
     <>
@@ -227,8 +230,9 @@ export function Obiekty(ctx: Ctx) {
       <div class="filtry">
         <Chip aktywny={trasa === ''} onClick={() => setTrasa('')}>Wszystkie</Chip>
         {trasy.map((t) => <Chip aktywny={trasa === t} onClick={() => setTrasa(t)}>{t}</Chip>)}
+        {nieakt > 0 && <Chip aktywny={pokazNieakt} onClick={() => setPokazNieakt(!pokazNieakt)}>Nieaktywne ({nieakt})</Chip>}
       </div>
-      {ob.filter((o) => !trasa || o.trasa === trasa).sort((a, b) => kolejnosc(a.status) - kolejnosc(b.status)).map((o) => (
+      {ob.filter((o) => widac(o.status) && (!trasa || o.trasa === trasa)).sort((a, b) => kolejnosc(a.status) - kolejnosc(b.status)).map((o) => (
         <div class={`karta klik ${o.status === 'nie_moj' || o.status === 'nieaktywny' ? 'wyszarz' : ''}`} onClick={() => setWybrany(o.idRof)}>
           <div class="rzad miedzy">
             <b>{o.nazwaKrotka}</b>
