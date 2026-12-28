@@ -164,7 +164,7 @@ function Normy({ ctx, m, odswiez, otworzNieobecnosci }: { ctx: Ctx; m: MiesiacKo
               <h3>{n.norma.nazwa}</h3>
               <p class="drobny">{n.norma.opis}{n.pozycje.some((p) => p.status === 'do_decyzji') ? ` · do decyzji: ${n.pozycje.filter((p) => p.status === 'do_decyzji').length}` : ''}</p>
             </div>
-            {n.cel > 0 || n.celBazowy > 0 ? <b class={n.brakuje ? 'zolty' : 'ok'}>{n.wykonano}/{n.cel}{n.cel !== n.celBazowy ? <small class="drobny"> (baza {n.celBazowy})</small> : ''}</b> : <b>{n.pozycje.length}</b>}
+            {n.cel === 0 && n.celBazowy > 0 ? <b class="ok">{n.wykonano} <small class="drobny">(odpuszczona – urlop / L4)</small></b> : n.cel > 0 ? <b class={n.brakuje ? 'zolty' : 'ok'}>{n.wykonano}/{n.cel}{n.cel !== n.celBazowy ? <small class="drobny"> (baza {n.celBazowy})</small> : ''}</b> : <b>{n.pozycje.length}</b>}
           </div>
           {n.cel > 0 && <div class={`pasek ${n.brakuje ? 'brak' : ''}`}><i style={{ width: `${Math.min(100, (100 * n.wykonano) / n.cel)}%` }} /></div>}
           {otwarta === n.norma.id && (

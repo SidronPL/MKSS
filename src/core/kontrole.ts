@@ -329,6 +329,16 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   // --- wiersze ERPS → normy (z wierszami 1. dnia następnego miesiąca sprzed 7:00 – należą do tego miesiąca)
   const pierwszyNast = nastepny ? `${nastepny.okres}-01` : '';
   const wierszeNorm = [...dane.wiersze, ...(nastepny?.wiersze ?? []).filter((w) => w.data === pierwszyNast && naMinuty(w.od) < GODZINA_DOBY)];
+  // wpisy z typem popołudniowej / nocnej, ale poza oknem godzin: jedna pozycja do decyzji na dzień (nie po jednej na obiekt)
+  const pozaOknem = new Map<string, { norma: NormaId; data: string; okno: string; typ: string; w: ErpsWiersz[]; obiekty: string[]; idRof?: number }>();
+  const dodajPozaOknem = (norma: NormaId, w: ErpsWiersz, obiekt: string, okno: string, typ: string, idRof?: number) => {
+    const data = dataRozliczenia(w.data, w.od);
+    const k = `${norma}|${data}`;
+    const g = pozaOknem.get(k) ?? { norma, data, okno, typ, w: [], obiekty: [], idRof };
+    g.w.push(w);
+    if (!g.obiekty.includes(obiekt)) g.obiekty.push(obiekt);
+    pozaOknem.set(k, g);
+  };
   for (const w of wierszeNorm) {
     const rodzaj = TYP_NORMY[klucz(w.typ)];
     if (!rodzaj) continue;
@@ -351,6 +361,7 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
     } else if (rodzaj === 'popo') {
       const okno = wOknieWieczornym(w.od, w.do);
       const ok = kat === 'moj' && okno;
+      if (!okno) { dodajPozaOknem(kat === 'drugi' || (!pewne && p.kat === 'drugi') ? 'popoDrugi' : 'popoWlasna', w, baza.obiekt, '17:00–21:59', 'popołudniowa', baza.idRof); continue; }
       if (kat === 'drugi' || (!pewne && p.kat === 'drugi')) {
         const okK = pewne && okno;
         const powodK = !okno ? `godziny ${w.od}–${w.do} poza oknem 17:00–21:59` : !pewne ? `propozycja: obiekt ${DK()}? (${p.powod}) – zatwierdź przypisanie` : undefined;
@@ -361,6 +372,7 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
       zaliczenia.push(decyzja({ ...baza, id: id('popo'), norma: 'popoWlasna', status: ok ? 'zaliczone' : 'do_decyzji', powod }));
     } else if (rodzaj === 'noc') {
       const okno = wOknieNocnym(w.od, w.do);
+      if (!okno) { dodajPozaOknem(kat === 'drugi' || (!pewne && p.kat === 'drugi') ? 'nocDrugi' : 'nocWlasna', w, baza.obiekt, '22:00–05:59', 'nocna', baza.idRof); continue; }
       if (kat === 'drugi' || (!pewne && p.kat === 'drugi')) {
         const ok = pewne && okno;
         const powod = !okno ? `godziny ${w.od}–${w.do} poza oknem 22:00–05:59` : !pewne ? `propozycja: obiekt ${DK()}? (${p.powod}) – zatwierdź przypisanie` : undefined;
@@ -371,6 +383,20 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
         zaliczenia.push(decyzja({ ...baza, id: id('noc'), norma: 'nocWlasna', status: ok ? 'zaliczone' : 'do_decyzji', powod }));
       }
     }
+  }
+
+  for (const g of pozaOknem.values()) {
+    if (zaliczenia.some((z) => z.norma === g.norma && z.data === g.data && z.status === 'zaliczone')) continue; // dzień i tak zaliczony
+    const od = g.w.map((x) => x.od).sort()[0];
+    const doG = g.w.map((x) => x.do).sort().at(-1)!;
+    const sw = swieta(+g.data.slice(0, 4)).get(g.data);
+    const dzienTyg = ['niedziela', 'poniedziałek', 'wtorek', 'środa', 'czwartek', 'piątek', 'sobota'][new Date(`${g.data}T12:00:00`).getDay()];
+    const obiekty = g.obiekty.length > 3 ? `${g.obiekty.slice(0, 3).join(', ')} +${g.obiekty.length - 3}` : g.obiekty.join(', ');
+    zaliczenia.push(decyzja({
+      id: `ERPS:poza-${g.norma}:${g.data}`, norma: g.norma, data: g.data, od, do: doG, minuty: g.w.reduce((a, x) => a + x.minuty, 0),
+      obiekt: obiekty, idRof: g.obiekty.length === 1 ? g.idRof : undefined, zrodlo: 'erps', status: 'do_decyzji',
+      powod: `${g.w.length === 1 ? 'wpis' : `${g.w.length} wpisów`} z typem „Kontrola ${g.typ}” w godz. ${od}–${doG}, poza oknem ${g.okno} (${dzienTyg}${sw ? `, ${sw}` : ''}) – zalicz dzień, jeśli to była ta kontrola; inaczej „Nie zaliczaj”`,
+    }));
   }
 
   // --- kandydaci: wizyty w oknie popołudniowym / nocnym na moich obiektach i obiektach DK, ale bez typu normy w ERPS.
