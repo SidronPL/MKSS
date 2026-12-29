@@ -12,6 +12,7 @@ import {
 } from '../core/nieobecnosci';
 import { RODZAJ, czyAlertowa, czyOtwarta, czyPoTerminie, sortujSprawy, type Sprawa } from '../core/sprawy';
 import { czyOtwartaLog, poTerminie, type Magazyn } from '../core/magazyn';
+import { powiazane } from '../core/powiazania';
 
 const dm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 const DNI_KR = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
@@ -52,7 +53,7 @@ function KartaTempa({ m }: { m: MiesiacKontroli }) {
 
 // ======================= GDZIE JECHAĆ =======================
 
-export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel }: { m: MiesiacKontroli; sprawy: Sprawa[]; mag: Magazyn; otworzNieobecnosci: () => void; otworzPanel: (idRof: number) => void }) {
+export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel, odswiez, komunikat }: { m: MiesiacKontroli; sprawy: Sprawa[]; mag: Magazyn; otworzNieobecnosci: () => void; otworzPanel: (idRof: number) => void; odswiez: () => void; komunikat: (t: string) => void }) {
   const [tryb, setTryb] = useState<'ranking' | 'trasy'>('ranking');
   const [wszystkie, setWszystkie] = useState(false);
   const dzis = dzisiaj();
@@ -69,7 +70,7 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel }:
 
   return (
     <>
-      <OknoBrakow m={m} sprawy={sprawy} mag={mag} otworzPanel={otworzPanel} />
+      <OknoBrakow m={m} sprawy={sprawy} mag={mag} otworzPanel={otworzPanel} odswiez={odswiez} komunikat={komunikat} />
       {dzisWolne && (
         <div class="karta ostrzezenie">
           <b>Dziś: {TYP_NIEOBECNOSCI[dzisWolne.typ].nazwa}{dzisWolne.od !== dzisWolne.do ? ` (${dm(dzisWolne.od)}–${dm(dzisWolne.do)})` : ''}</b>
@@ -145,15 +146,29 @@ function KartaRek({ r, nr, lista, otworz, ob }: { r: Rekomendacja; nr: number; l
 }
 
 /** Okno na ekranie głównym: zgłoszone braki (kadrowe, wyposażenie, usterki), ważne i po terminie + pilna logistyka. */
-function OknoBrakow({ m, sprawy, mag, otworzPanel }: { m: MiesiacKontroli; sprawy: Sprawa[]; mag: Magazyn; otworzPanel: (idRof: number) => void }) {
+function OknoBrakow({ m, sprawy, mag, otworzPanel, odswiez, komunikat }: { m: MiesiacKontroli; sprawy: Sprawa[]; mag: Magazyn; otworzPanel: (idRof: number) => void; odswiez: () => void; komunikat: (t: string) => void }) {
   const [wszystkie, setWszystkie] = useState(false);
   const dzis = dzisiaj();
   const nazwa = (id?: number) => { const o = m.config.obiekty.find((x) => x.idRof === id); return o ? o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(id) : undefined; };
   const wiersze = [
     ...sortujSprawy(sprawy.filter((s) => czyAlertowa(s, dzis)), dzis).map((s) => ({ id: s.id, idRof: s.idRof, ikona: RODZAJ[s.rodzaj].ikona, tekst: s.opis, obiekt: nazwa(s.idRof) ?? s.obiektTekst ?? 'ogólne', po: czyPoTerminie(s, dzis), termin: s.termin, rodzaj: RODZAJ[s.rodzaj].nazwa })),
-    ...mag.logistyka.filter((l) => l.pilne && czyOtwartaLog(l)).map((l) => ({ id: l.id, idRof: l.idRof, ikona: '📦', tekst: l.przedmioty.join(', ') || l.tytul, obiekt: nazwa(l.idRof) ?? l.obiektTekst ?? '?', po: poTerminie(l, dzis), termin: l.termin, rodzaj: 'pilne – logistyka' })),
+    ...mag.logistyka.filter((l) => czyOtwartaLog(l) && (l.pilne || poTerminie(l, dzis))).map((l) => ({ id: l.id, idRof: l.idRof, ikona: '📦', tekst: l.przedmioty.join(', ') || l.tytul, obiekt: nazwa(l.idRof) ?? l.obiektTekst ?? '?', po: poTerminie(l, dzis), termin: l.termin, rodzaj: l.pilne ? 'pilne – logistyka' : 'logistyka po terminie' })),
   ];
+  // ta sama rzecz jako sprawa i pozycja magazynu (ten sam obiekt, podobny opis) – jeden wiersz
+  const pokazane: typeof wiersze = [];
+  for (const w of wiersze) {
+    const p = powiazane(w.id, sprawy, mag);
+    if (pokazane.some((x) => p.sprawy.includes(x.id) || p.logistyka.includes(x.id))) continue;
+    pokazane.push(w);
+  }
+  wiersze.length = 0;
+  wiersze.push(...pokazane);
   if (!wiersze.length) return null;
+  const odhacz = async (id: string, tekst: string) => {
+    const n = await stan.zamknijZPowiazanymi(id);
+    komunikat(`✓ Załatwione: ${tekst}${n > 1 ? ` (razem z ${n - 1} powiązaną pozycją)` : ''}. Cofniesz w Sprawach / Magazynie.`);
+    odswiez();
+  };
   const kadra = sprawy.filter((s) => czyOtwarta(s) && s.rodzaj === 'kadra').length;
   const wyp = sprawy.filter((s) => czyOtwarta(s) && s.rodzaj === 'wyposazenie').length;
   const widoczne = wszystkie ? wiersze : wiersze.slice(0, 5);
@@ -165,7 +180,8 @@ function OknoBrakow({ m, sprawy, mag, otworzPanel }: { m: MiesiacKontroli; spraw
       </div>
       {widoczne.map((w) => (
         <div class={`wpis ${w.idRof !== undefined ? 'klik' : ''}`} onClick={() => w.idRof !== undefined && otworzPanel(w.idRof)}>
-          <div>
+          <button class="przycisk maly" style={{ marginTop: 0, minWidth: 44 }} aria-label="Odhacz jako załatwione" onClick={(e) => { e.stopPropagation(); odhacz(w.id, `${w.obiekt}: ${w.tekst}`); }}>✓</button>
+          <div style={{ flex: 1 }}>
             <div>{w.ikona} <b>{w.obiekt}</b>: {w.tekst}{w.idRof !== undefined ? ' ›' : ''}</div>
             <div class={`drobny ${w.po ? 'czerwony' : ''}`}>{w.rodzaj}{w.termin ? ` · termin ${dm(w.termin)}${w.po ? ' – PO TERMINIE' : ''}` : ''}</div>
           </div>

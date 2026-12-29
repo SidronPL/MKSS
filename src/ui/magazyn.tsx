@@ -1,5 +1,6 @@
 // Zakładka „Magazyn”: kolejka logistyczna na obiekty, zamówienia mundurowe, braki rozmiarów, wnioski urlopowe.
 // Wszystko lokalnie. Teksty do biura tylko do skopiowania – wysyłka zawsze ręczna.
+import { mozliweDuble } from '../core/powiazania';
 import { useState } from 'preact/hooks';
 import type { Ctx } from './App';
 import * as stan from '../store/stan';
@@ -167,6 +168,8 @@ export function FormularzLog({ d, zapisz, urlop: urlopP, edytuj, idRofStart }: {
       });
       return;
     }
+    const duble = mozliweDuble(przedmioty.join(', '), Number(idRof), d.sprawy, d.magazyn);
+    if (duble.length && !confirm(`Na tym obiekcie jest już otwarte:\n- ${duble.join('\n- ')}\n\nDodać mimo to?`)) return;
     zapisz({
       id: noweId(), tytul: `${nazwaCfg(ob)} - ${przedmioty.join(', ')}${pracownik ? ` - ${pracownik}` : ''}`, rodzaj, status: 'do_zrobienia', pilne, przedmioty,
       ilosc: ilosc ? Number(ilosc) : undefined, termin: termin || undefined, urlopOd: od || undefined, urlopDo: doD || undefined, idRof: Number(idRof),

@@ -5,6 +5,7 @@ import { POZYCJE, type ObiektKontroli, type WynikKontroli } from './kontrole';
 import type { StatMiesiaca } from './statystyki';
 import { czyOtwarta, czyPoTerminie, type Sprawa } from './sprawy';
 import { czyOtwartaLog, poTerminie, RODZAJ_LOG, type Magazyn } from './magazyn';
+import { opisLog, podobne } from './powiazania';
 
 export type Priorytet = 1 | 2 | 3 | 4 | 5 | 6;
 export const OPIS_PRIORYTETU: Record<Priorytet, string> = {
@@ -66,9 +67,11 @@ export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis, odpuszcz
     // po odliczeniu urlopu / L4: obiekt bez braków = pusta lista; inaczej brakujące pozycje (wystarczy o.brakuje z nich)
     const brakiChecklisty = o.brakuje === 0 ? [] : o.pozycje.filter((p) => p.stan === 'brak').map((p) => KROTKO[p.pozycja] ?? POZYCJE.find((x) => x.id === p.pozycja)!.nazwa.toLowerCase());
     const spr = sprawy.filter((s) => s.idRof === o.idRof && czyOtwarta(s));
-    const log = magazyn.logistyka.filter((l) => l.idRof === o.idRof && czyOtwartaLog(l) && l.rodzaj !== 'zamowic');
+    // pozycja magazynu opisująca to samo co sprawa (np. „książka kluczy”) liczona raz
+    const logWszystkie = magazyn.logistyka.filter((l) => l.idRof === o.idRof && czyOtwartaLog(l) && l.rodzaj !== 'zamowic');
+    const log = logWszystkie.filter((l) => !spr.some((s) => podobne(s.opis, opisLog(l))));
     // pilne: sprawa ważna / po terminie, logistyka pilna / po terminie
-    const pilneNaMiejscu = spr.some((s) => s.wazne || czyPoTerminie(s, dzis)) || log.some((l) => l.pilne || poTerminie(l, dzis));
+    const pilneNaMiejscu = spr.some((s) => s.wazne || czyPoTerminie(s, dzis)) || logWszystkie.some((l) => l.pilne || poTerminie(l, dzis));
     const naMiejscu = [
       ...spr.map((s) => s.opis),
       ...log.map((l) => `${RODZAJ_LOG[l.rodzaj].nazwa.toLowerCase()}: ${l.przedmioty.join(', ') || l.tytul}`),

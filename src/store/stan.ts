@@ -1,6 +1,7 @@
 // Logika aplikacji ponad magazynem: import plików, przeliczenia, decyzje alertów, wykazy.
 import { normalizujPesel } from '../core/pesel';
-import type { Sprawa } from '../core/sprawy';
+import { zmienStatus as zmienStatusSprawy, type Sprawa } from '../core/sprawy';
+import { powiazMagazyn, powiazSprawy, powiazane } from '../core/powiazania';
 import { ustawDK } from '../core/etykiety';
 import { czytajRof, okresZDaty, sha256 } from '../core/rof';
 import { analizuj, snapshot, type Analiza, type Snapshot } from '../core/analiza';
@@ -8,7 +9,7 @@ import { wykazOrzeczeni, wykazStuIzp, type Wykaz } from '../core/wykazy';
 import { czytajListe, MIESIACE } from '../core/excel';
 import { DEFAULT_CONFIG, type AlertDecision, type Config, type NotionObiekt, type NotionPracownik, type ObiektConfig, type PozycjaListy, type RofRow } from '../core/types';
 import { pusteEdycje, roznica, zastosujCfg, zastosujObiekty, zastosujPracownikow, type Edycje } from '../core/edycje';
-import { pustyMagazyn, scalZNotion, type Magazyn } from '../core/magazyn';
+import { pustyMagazyn, scalZNotion, zmienStatusLog, type Magazyn } from '../core/magazyn';
 import { rozbieznosciNotion } from '../core/notion';
 import * as db from './db';
 import * as XLSX from 'xlsx';
@@ -158,7 +159,8 @@ export async function przywrocObiekt(idRof: number, kluczKarty?: string): Promis
 }
 
 export async function wczytajMagazyn(): Promise<Magazyn> {
-  return { ...pustyMagazyn(), ...((await db.wczytaj<Magazyn>('magazyn')) ?? {}) };
+  // pozycje wpisane z samą nazwą obiektu łączone z obiektem z listy (przy odczycie, bez zmiany zapisu)
+  return powiazMagazyn({ ...pustyMagazyn(), ...((await db.wczytaj<Magazyn>('magazyn')) ?? {}) }, await wczytajConfig());
 }
 
 export async function zapiszMagazyn(m: Magazyn): Promise<void> {
@@ -456,7 +458,22 @@ async function importujMigracje(j: Migracja): Promise<WynikImportu> {
 // ======================= sprawy przypięte do obiektów =======================
 
 export async function wczytajSprawy(): Promise<Sprawa[]> {
-  return (await db.wczytaj<Sprawa[]>('sprawy')) ?? [];
+  return powiazSprawy((await db.wczytaj<Sprawa[]>('sprawy')) ?? [], await wczytajConfig());
+}
+
+/** Zamyka pozycję (sprawa → załatwiona, logistyka → zrobione) razem z jej dublami na tym samym obiekcie. */
+export async function zamknijZPowiazanymi(id: string): Promise<number> {
+  const sprawy = await wczytajSprawy();
+  const m = await wczytajMagazyn();
+  const p = powiazane(id, sprawy, m);
+  const teraz = new Date().toISOString();
+  const surowe = (await db.wczytaj<Sprawa[]>('sprawy')) ?? [];
+  if (p.sprawy.length) await zapiszSprawy(surowe.map((s) => (p.sprawy.includes(s.id) ? zmienStatusSprawy(s, 'zalatwiona', teraz) : s)));
+  if (p.logistyka.length) {
+    const ms = { ...pustyMagazyn(), ...((await db.wczytaj<Magazyn>('magazyn')) ?? {}) };
+    await zapiszMagazyn({ ...ms, logistyka: ms.logistyka.map((l) => (p.logistyka.includes(l.id) ? zmienStatusLog(l, 'zrobione', teraz) : l)) });
+  }
+  return p.sprawy.length + p.logistyka.length;
 }
 
 export async function zapiszSprawy(s: Sprawa[]): Promise<void> {

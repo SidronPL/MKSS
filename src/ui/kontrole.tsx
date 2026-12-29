@@ -16,6 +16,7 @@ import { DK } from '../core/etykiety';
 import { RODZAJE, RODZAJE_ALERTOWE, RODZAJ, STATUS, czyOtwarta, czyPoTerminie, dodajNotatke, sortujSprawy, sprawyObiektu, tekstSpraw, zmienStatus, type RodzajSprawy, type Sprawa } from '../core/sprawy';
 import { GdzieJechac, Nieobecnosci } from './gdzie';
 import { PanelObiektu } from './panelObiektu';
+import { mozliweDuble } from '../core/powiazania';
 import { TYP_NIEOBECNOSCI, nieobecnoscDnia } from '../core/nieobecnosci';
 import { RODZAJ_LOG, STATUS_LOG, STATUS_MUNDUR, czyOtwartaLog, czyOtwartyMundur, pozycjeObiektu, pustyMagazyn, type Magazyn as MagazynDane } from '../core/magazyn';
 import { NAZWA_KALENDARZA, NAZWA_SKROTU, daneSkrotu, nazwaPlikuIcs, plikIcs, urlSkrotu, wydarzeniaPlanu } from '../core/kalendarz';
@@ -118,7 +119,7 @@ export function Kontrole(ctx: Ctx) {
       </div>
       {ctx.panel !== undefined && <PanelObiektu ctx={ctx} m={m} sp={sp} idRof={ctx.panel} okresy={okresy} />}
       {ctx.panel === undefined && <>
-      {widok === 'gdzie' && <GdzieJechac m={m} sprawy={sprawy} mag={mag} otworzNieobecnosci={() => setWidok('nieobecnosci')} otworzPanel={ctx.ustawPanel} />}
+      {widok === 'gdzie' && <GdzieJechac m={m} sprawy={sprawy} mag={mag} otworzNieobecnosci={() => setWidok('nieobecnosci')} otworzPanel={ctx.ustawPanel} odswiez={sp.odswiez} komunikat={ctx.setKomunikat} />}
       {widok === 'nieobecnosci' && <Nieobecnosci ctx={ctx} m={m} odswiez={odswiez} />}
       {widok === 'normy' && <Normy ctx={ctx} m={m} odswiez={odswiez} otworzNieobecnosci={() => setWidok('nieobecnosci')} />}
       {widok === 'obiekty' && <Obiekty ctx={ctx} m={m} odswiez={odswiez} sp={sp} />}
@@ -866,6 +867,8 @@ export function FormularzSprawy({ ctx, cfg, sp, idRof, rodzajStart, gotowe }: { 
     if (!opis.trim()) return ctx.setKomunikat('Wpisz, czego dotyczy sprawa.');
     const teraz = new Date().toISOString();
     const id = obiekt && obiekt !== 'inne' ? Number(obiekt) : undefined;
+    const duble = mozliweDuble(opis, id, sp.lista, sp.mag);
+    if (duble.length && !confirm(`Na tym obiekcie jest już otwarte:\n- ${duble.join('\n- ')}\n\nDodać mimo to?`)) return;
     await stan.zapiszSprawe({
       id: `S${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`,
       idRof: id, obiektTekst: id === undefined ? tekstObiektu.trim() || undefined : undefined,
