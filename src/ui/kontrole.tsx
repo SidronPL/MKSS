@@ -289,7 +289,6 @@ export function ChecklistaObiektu({ ctx, m, o, odswiez }: { ctx: Ctx; m: Miesiac
   const doOznaczenia = wybrane.filter((id) => poz(id).zrodlo !== 'erps');
   const reczne = wybrane.filter((id) => m.dane.znaczniki[`${o.idRof}:${id}`]);
   const brakujace = o.pozycje.filter((p) => p.stan === 'brak').map((p) => p.pozycja);
-  const alkBrak = poz('alkomat').stan === 'brak';
   return (
     <>
       <div class="poz">
@@ -303,9 +302,6 @@ export function ChecklistaObiektu({ ctx, m, o, odswiez }: { ctx: Ctx; m: Miesiac
           );
         })}
       </div>
-      {alkBrak && o.trzezwosc.length > 0 && (
-        <p class="drobny zolty">ERPS (ankieta): pytanie o trzeźwość = TAK {o.trzezwosc.map(dm).join(', ')}. Jeśli było badanie alkomatem – <button class="przycisk maly" style={{ marginTop: 0 }} onClick={() => ustaw(['alkomat'], 'zrobione', o.trzezwosc.at(-1))}>oznacz alkomat {dm(o.trzezwosc.at(-1)!)}</button></p>
-      )}
       {!wybrane.length && brakujace.length > 1 && <button class="przycisk maly" onClick={() => setWybrane(brakujace)}>Zaznacz wszystkie brakujące ({brakujace.length})</button>}
       {wybrane.length > 0 && (
         <div class="formularz">
