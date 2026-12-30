@@ -106,6 +106,9 @@ export interface Config {
   aliasyErps: Record<string, AliasErps>; // klucz: znormalizowana nazwa z ERPS
   normy: Record<string, number>; // cele miesięczne; brak wpisu = wartość domyślna
   zaokraglenieNorm?: 'dol' | 'mat'; // przeliczenie celów po nieobecnościach: w dół (domyślnie) albo matematycznie
+  /** 2 = popołudniówka u drugiego kierownika jest zwykłą normą (cel 1). Brak = stara konfiguracja. */
+  normyWersja?: number;
+  pokrycieWizyt?: number; // domyślna liczba wizyt w miesiącu na własny aktywny obiekt (brak = 4)
 }
 
 export const DEFAULT_CONFIG: Config = {

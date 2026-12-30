@@ -149,12 +149,12 @@ export interface CeleMiesiaca {
 }
 
 /**
- * Popołudniówki, nocki i druga zmiana to jedna pula (po 1 = 4 w miesiącu): 1/4 puli = 1 kontrola za każde pełne 5 dni.
+ * Popołudniówki, nocki i druga zmiana to jedna pula (po 1 = 5 w miesiącu): 1/4 puli = 1 kontrola za każde pełne 5 dni.
  * Pozostałe normy (rotacja, obserwacja, prowokacja) liczone osobno: odpada baza × (1 − wsp) zaokrąglone w dół,
  * np. rotacja 2 × 1/4 = 0,5 → 0. Przykład 8 dni (1 pełne 5 dni): odpada tylko 1 kontrola z puli popołudniówek / nocek.
  * Tryb „matematycznie” zaokrągla liczbę odpadających kontroli matematycznie (0,5 → 1).
  */
-export const PULA_WIECZOR: NormaId[] = ['popoWlasna', 'nocWlasna', 'nocDrugi', 'drugaZmiana'];
+export const PULA_WIECZOR: NormaId[] = ['popoWlasna', 'popoDrugi', 'nocWlasna', 'nocDrugi', 'drugaZmiana'];
 
 /** Cele norm po odliczeniu nieobecności, osobno w każdej grupie. Które kontrole odpadają – wskazujesz sam (po sztukach w grupie). */
 export function celeMiesiaca(cfg: Config, wsp: number, tryb: Zaokraglenie, odpuszczone: Odpuszczenia | NormaId[] = {}): CeleMiesiaca {

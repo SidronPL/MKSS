@@ -42,7 +42,7 @@ export interface StatMiesiaca {
   mojeOdwiedzone: number;
   mojeRazem: number;
   kontroleNorm?: number; // zaliczone wpisy norm
-  normy?: string; // „x/9”
+  normy?: string; // „x/10”
   obiekty: StatObiektu[];
 }
 

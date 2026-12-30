@@ -14,7 +14,7 @@ import { rozbieznosciNotion } from '../core/notion';
 import * as db from './db';
 import * as XLSX from 'xlsx';
 import { czyErps, czytajErps, kluczWiersza } from '../core/erps';
-import { przelicz as przeliczKontrole, pusteDane, czyTypNormy, type DaneKontroli, type NotatkaObiektu, type WpisReczny, type WynikKontroli, type ZnacznikMies } from '../core/kontrole';
+import { przelicz as przeliczKontrole, pusteDane, czyTypNormy, WERSJA_NORM, type DaneKontroli, type Konwoj, type NotatkaObiektu, type WpisReczny, type WynikKontroli, type ZnacznikMies } from '../core/kontrole';
 import { celeMiesiaca, celeObiektow, mapaCelow, obecnosc, type CeleMiesiaca, type CeleObiektow, type Nieobecnosc, type Obecnosc } from '../core/nieobecnosci';
 
 export interface ImportRof {
@@ -48,7 +48,15 @@ export function nazwaOkresuKrotka(okres: string): string {
 }
 
 async function wczytajConfigSurowy(): Promise<Config> {
-  return { ...DEFAULT_CONFIG, ...((await db.wczytaj<Config>('config')) ?? {}) };
+  const c = { ...DEFAULT_CONFIG, ...((await db.wczytaj<Config>('config')) ?? {}) };
+  if ((c.normyWersja ?? 1) < WERSJA_NORM) {
+    const normy = { ...(c.normy ?? {}) };
+    if (normy.popoDrugi === 0) delete normy.popoDrugi; // stary domyślny cel 0 → nowa norma 1
+    const nowy = { ...c, normy, normyWersja: WERSJA_NORM };
+    if (await db.odblokowane()) await db.zapisz('config', nowy);
+    return nowy;
+  }
+  return c;
 }
 
 /** Konfiguracja z nałożonymi lokalnymi edycjami obiektów. */
@@ -384,6 +392,7 @@ export interface MiesiacKontroli {
   obecnosc: Obecnosc;
   cele: CeleMiesiaca;
   celeObiektow: CeleObiektow;
+  konwoje: Konwoj[];
 }
 
 export async function wczytajNieobecnosci(): Promise<Nieobecnosc[]> {
@@ -392,6 +401,14 @@ export async function wczytajNieobecnosci(): Promise<Nieobecnosc[]> {
 
 export async function zapiszNieobecnosci(l: Nieobecnosc[]): Promise<void> {
   await db.zapisz('nieobecnosci', [...l].sort((a, b) => a.od.localeCompare(b.od)));
+}
+
+export async function wczytajKonwoje(): Promise<Konwoj[]> {
+  return (await db.wczytaj<Konwoj[]>('konwoje')) ?? [];
+}
+
+export async function zapiszKonwoje(l: Konwoj[]): Promise<void> {
+  await db.zapisz('konwoje', [...l].sort((a, b) => a.data.localeCompare(b.data) || a.id.localeCompare(b.id)));
 }
 
 export async function przeliczKontroleMiesiaca(okres: string): Promise<MiesiacKontroli> {
@@ -405,9 +422,11 @@ export async function przeliczKontroleMiesiaca(okres: string): Promise<MiesiacKo
   const tryb = config.zaokraglenieNorm ?? 'dol';
   const cele = celeMiesiaca(config, ob.wsp, tryb, dane.odpuszczone ?? {});
   const celeOb = celeObiektow(ob.absencja);
+  const konwoje = await wczytajKonwoje();
+  const dzis = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
   return {
-    okres, dane, config, poprzedni, nieobecnosci, obecnosc: ob, cele, celeObiektow: celeOb,
-    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, { ...(cele.korekta ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}), odpuszczeniaNaObiekt: celeOb.naObiekt }),
+    okres, dane, config, poprzedni, nieobecnosci, obecnosc: ob, cele, celeObiektow: celeOb, konwoje,
+    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, { ...(cele.korekta ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}), odpuszczeniaNaObiekt: celeOb.naObiekt, konwoje, dzis }),
   };
 }
 

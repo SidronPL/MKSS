@@ -20,6 +20,7 @@ export type KluczDanych =
   | 'sprawy' // sprawy przypięte do obiektów (bez podziału na miesiące)
   | 'notionObiekty' // karty obiektów z Notion (adres, instrukcja, teczka, stan kadrowy wg Notion)
   | 'magazyn' // logistyka i zamówienia mundurowe
+  | 'konwoje' // konwoje do odrobienia (saldo przechodzi na kolejne miesiące)
   | `kontrole:${string}` // ERPS + oznaczenia ręczne + decyzje kontroli danego miesiąca
   | `snapshot:${string}`; // skrót osób (obiekt główny, stawki) do porównań miesiąc do miesiąca
 

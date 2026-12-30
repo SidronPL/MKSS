@@ -285,7 +285,7 @@ export function Nieobecnosci({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli
           <h3>Normy kontroli</h3>
           <b class={c.korekta ? 'zolty' : ''}>{c.celSuma}{c.korekta ? ` z ${c.bazaSuma}` : ''}</b>
         </div>
-        <p class="drobny">Za każde pełne {DNI_NA_CWIARTKE} dni odpada 1/4 w każdej grupie osobno, zaokrąglone {c.tryb === 'dol' ? 'w dół' : 'matematycznie'}. Popołudniówki, nocki i druga zmiana to jedna pula (4 w miesiącu → 1 za każde 5 dni). Rotacja, obserwacja i prowokacja liczone osobno.{c.redukcja ? ` Razem o ${c.redukcja} ${c.redukcja === 1 ? 'kontrolę' : 'kontrole'} mniej.` : ''}</p>
+        <p class="drobny">Za każde pełne {DNI_NA_CWIARTKE} dni odpada 1/4 w każdej grupie osobno, zaokrąglone {c.tryb === 'dol' ? 'w dół' : 'matematycznie'}. Popołudniówki, nocki i druga zmiana to jedna pula (5 w miesiącu → 1 za każde 5 dni). Rotacja, obserwacja i prowokacja liczone osobno.{c.redukcja ? ` Razem o ${c.redukcja} ${c.redukcja === 1 ? 'kontrolę' : 'kontrole'} mniej.` : ''}</p>
         {c.korekta && c.grupy.map((g) => <p class="drobny">• {g.nazwa}: {g.baza} × 1/4 × {ob.cwiartki} = {fmtUlamek(g.baza * (1 - c.wsp))} → odpada <b>{g.limit}</b>{g.limit ? (g.doWyboru ? <span class="zolty"> (do wskazania {g.doWyboru})</span> : <span class="ok"> ✓</span>) : ''}</p>)}
         <div class="filtry">
           <Chip aktywny={c.tryb === 'dol'} onClick={() => ustawTryb('dol')}>Zaokrąglaj w dół</Chip>
