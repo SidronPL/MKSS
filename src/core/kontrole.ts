@@ -1030,7 +1030,6 @@ export function planTygodnia(w: WynikKontroli, start: string, wolne: Map<string,
   dodaj('prowokacja', ['środa', 'piątek'], () => 'Prowokacja na obiekcie innego kierownika');
 
   if (!w.warunekWeekendu.spelniony && w.warunekWeekendu.czteryWykonane) uwagi.push('Cztery normy popołudniowe i nocne są wykonane, ale żadna w weekend lub święto – miesiąc nie jest jeszcze kompletny.');
-  else if (!w.warunekWeekendu.spelniony) uwagi.push(w.warunekWeekendu.tekst);
   const sumaN = w.normy.reduce((s, n) => s + n.brakuje, 0);
   if (sumaN && dniDoKonca <= 7) uwagi.push(`Do końca miesiąca ${dniDoKonca} dni, brakuje ${sumaN} kontroli normowych.`);
   return { od: start, do: dodajDni(start, 6), dniDoKonca, dni, uwagi };
