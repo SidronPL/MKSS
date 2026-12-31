@@ -309,6 +309,11 @@ type FiltrLudzi = 'wszyscy' | 'pomocnicy' | 'kandydaci' | 'bezG';
 export function Ludzie(ctx: Ctx) {
   const m = ctx.miesiac;
   const [szukaj, setSzukaj] = useState('');
+  const [szukane, setSzukane] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSzukane(szukaj), 160);
+    return () => clearTimeout(t);
+  }, [szukaj]);
   const [filtr, setFiltr] = useState<FiltrLudzi>('wszyscy');
   const [auto, setAuto] = useState(false);
   const [bezZwolnionych, setBezZwolnionych] = useState(true);
@@ -325,7 +330,7 @@ export function Ludzie(ctx: Ctx) {
   if (wybrany && m.analiza.osoby[wybrany]) return <KartaOsoby ctx={ctx} o={m.analiza.osoby[wybrany]} wstecz={() => setWybrany(undefined)} />;
 
   const kandydaci = new Set(m.analiza.kandydaciZmianyOb.map((k) => k.pesel));
-  const q = klucz(szukaj);
+  const q = klucz(szukane);
   const lista = Object.values(m.analiza.osoby)
     .filter((o) => !q || klucz(o.nazwa).includes(q))
     .filter((o) => {
@@ -352,7 +357,7 @@ export function Ludzie(ctx: Ctx) {
         <Chip aktywny={bezZwolnionych} onClick={() => setBezZwolnionych(!bezZwolnionych)}>Bez zwolnionych</Chip>
       </div>
       {filtr === 'pomocnicy' && <p class="drobny">Posortowane od najmniejszej liczby godzin w miesiącu (najwięcej wolnego czasu).</p>}
-      {lista.map((o) => {
+      {lista.slice(0, 40).map((o) => {
         const n = notionDla(notion, o);
         const k = m.analiza.kandydaciZmianyOb.find((x) => x.pesel === o.pesel);
         return (
@@ -369,6 +374,7 @@ export function Ludzie(ctx: Ctx) {
           </div>
         );
       })}
+      {lista.length > 40 && <p class="drobny">Pokazano 40 z {lista.length}. Zawęź wyszukiwanie, żeby zobaczyć pozostałych.</p>}
       {lista.length === 0 && <div class="karta">Nikt nie spełnia filtrów.</div>}
     </>
   );

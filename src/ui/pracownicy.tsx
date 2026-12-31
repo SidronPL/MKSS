@@ -45,6 +45,12 @@ type FiltrPom = '' | 'Różne obiekty' | 'Stały drugi obiekt';
 export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
   const d = useDaneNotion(ctx.wersja);
   const [szukaj, setSzukaj] = useState(ctx.fokusPracownik ?? '');
+  const [szukane, setSzukane] = useState(ctx.fokusPracownik ?? '');
+  const [limit, setLimit] = useState(40);
+  useEffect(() => {
+    const t = setTimeout(() => setSzukane(szukaj), 160);
+    return () => clearTimeout(t);
+  }, [szukaj]);
   const [obiekt, setObiekt] = useState<string>(''); // '' = wszystkie, 'brak' = bez obiektu, inaczej idRof
   const [auto, setAuto] = useState(false);
   const [pom, setPom] = useState<FiltrPom>('');
@@ -55,14 +61,14 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
   if (!d) return <div class="karta">…</div>;
   if (!d.ludzie.length) return <div class="karta"><h2>Brak kart pracowników</h2><p>Zaimportuj plik konfiguracja_start.json (Więcej → Import).</p></div>;
   const m = ctx.miesiac;
-  const q = klucz(szukaj);
+  const q = klucz(szukane);
   const idOb = (n: NotionPracownik) => idRofNotion(n, d.cfg);
   const lista = d.ludzie
     .filter((n) => zwolnieni || !n.zwolniony)
     .filter((n) => !auto || n.auto)
     .filter((n) => !pom || n.pomocnik === pom)
     .filter((n) => !obiekt || (obiekt === 'brak' ? idOb(n) === undefined : String(idOb(n)) === obiekt))
-    .filter((n) => !q || (klucz(`${n.nazwa} ${n.obiektGlownyNotion} ${n.pomocnikObiekty}`).includes(q) || (/^\d{4,}$/.test(szukaj.trim()) && !!n.pesel?.includes(szukaj.trim()))))
+    .filter((n) => !q || (klucz(`${n.nazwa} ${n.obiektGlownyNotion} ${n.pomocnikObiekty}`).includes(q) || (/^\d{4,}$/.test(szukane.trim()) && !!n.pesel?.includes(szukane.trim()))))
     .sort((a, b) => a.nazwa.localeCompare(b.nazwa, 'pl'));
   const obiektyZLudzmi = [...new Set(d.ludzie.map(idOb).filter((x): x is number => x !== undefined))]
     .map((id) => d.cfg.obiekty.find((o) => o.idRof === id))
@@ -86,7 +92,7 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
         <Chip aktywny={zwolnieni} onClick={() => setZwolnieni(!zwolnieni)}>Pokaż zwolnionych</Chip>
       </div>
       <p class="drobny">{lista.length} z {d.ludzie.length} kart Notion{m ? ` · godziny z ROF ${stan.nazwaOkresuKrotka(m.okres)}` : ' · godziny pojawią się po imporcie ROF'}</p>
-      {lista.map((n) => {
+      {lista.slice(0, limit).map((n) => {
         const ob = d.cfg.obiekty.find((o) => o.idRof === idOb(n));
         const os = m ? Object.values(m.analiza.osoby).find((o) => kartaNotion([n], o)) : undefined;
         const roz = otwarty === n.nazwa;
@@ -134,6 +140,7 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
           </div>
         );
       })}
+      {lista.length > limit && <button class="przycisk maly" onClick={() => setLimit(limit + 40)}>Pokaż kolejne karty ({lista.length - limit})</button>}
       {lista.length === 0 && <div class="karta">Nikt nie spełnia filtrów.</div>}
     </>
   );

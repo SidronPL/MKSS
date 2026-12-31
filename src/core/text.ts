@@ -8,8 +8,14 @@ export function bezOgonkow(s: string): string {
     .replace(/Ł/g, 'L');
 }
 
+const pamiecKlucza = new Map<string, string>();
 export function klucz(s: string): string {
-  return bezOgonkow(s).toLowerCase().replace(/\s+/g, ' ').trim();
+  const hit = pamiecKlucza.get(s);
+  if (hit !== undefined) return hit;
+  const wynik = bezOgonkow(s).toLowerCase().replace(/\s+/g, ' ').trim();
+  if (pamiecKlucza.size > 8000) pamiecKlucza.clear();
+  pamiecKlucza.set(s, wynik);
+  return wynik;
 }
 
 /** Klucz niezależny od kolejności "Imię Nazwisko" / "Nazwisko Imię". */

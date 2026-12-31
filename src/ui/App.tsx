@@ -73,7 +73,7 @@ export function App() {
 
   useEffect(() => {
     if (faza !== 'gotowy') return;
-    stan.przeliczKontroleMiesiaca(stan.biezacyOkres()).then((k) => { const l = liczWyjasnienia(k, miesiac); setDzwonek(l.erps + l.rof); }).catch(() => setDzwonek(0));
+    stan.przeliczKontroleMiesiaca(stan.biezacyOkres(), { generator: false }).then((k) => { const l = liczWyjasnienia(k, miesiac); setDzwonek(l.erps + l.rof); }).catch(() => setDzwonek(0));
   }, [faza, wersja, miesiac]);
 
   const odswiez = () => setWersja((v) => v + 1);

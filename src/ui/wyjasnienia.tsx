@@ -20,7 +20,7 @@ export function Wyjasnienia(ctx: Ctx) {
   const [okres, setOkres] = useState(stan.biezacyOkres());
   const [m, setM] = useState<MiesiacKontroli | undefined>();
   const [wersja, setWersja] = useState(0);
-  useEffect(() => { stan.przeliczKontroleMiesiaca(okres).then(setM).catch((e) => ctx.setKomunikat(String(e?.message ?? e))); }, [okres, wersja, ctx.wersja]);
+  useEffect(() => { stan.przeliczKontroleMiesiaca(okres, { generator: false }).then(setM).catch((e) => ctx.setKomunikat(String(e?.message ?? e))); }, [okres, wersja, ctx.wersja]);
   const l = liczWyjasnienia(m, ctx.miesiac);
   return (
     <>
