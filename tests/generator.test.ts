@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_CONFIG, type Config } from '../src/core/types';
 import { przelicz, pusteDane, tekstLicznika, type DaneKontroli } from '../src/core/kontrole';
-import { CEL_MAX, CEL_MIN, MAX_ZNAKOW, MIN_ZNAKOW, PROG_PODOBIENSTWA, notatkiMiesiaca, pismaMiesiaca, podobienstwo, terminKopii } from '../src/core/generator';
+import { CEL_MAX, CEL_MIN, MAX_ZNAKOW, MIN_ZNAKOW, PROG_PODOBIENSTWA, kluczZdania, notatkiMiesiaca, pismaMiesiaca, podobienstwo, terminKopii, trojkaOtwarcia, trojkaZamkniecia, zdaniaTekstu } from '../src/core/generator';
 
 const cfg: Config = {
   ...DEFAULT_CONFIG,
@@ -53,6 +53,22 @@ describe('notatki ze spotkań', () => {
     const n = notatkiMiesiaca(ctx(dane)).find((x) => x.idRof === 1)!;
     expect(n).toMatchObject({ zrodlo: 'erps', data: '2026-12-08', tekst: 'Krótka notatka z obchodu i ustaleń na grudzień.' });
     expect(n.znakow).toBeLessThan(MIN_ZNAKOW);
+  });
+
+  it('zdania, otwarcia i zamknięcia nie powtarzają się między obiektami, bez wyliczeń z dwukropkiem', () => {
+    const notatki = notatkiMiesiaca(ctx(pusteDane('2026-12')));
+    const zdania = new Set<string>(), otwarcia = new Set<string>(), zamkniecia = new Set<string>();
+    for (const n of notatki) {
+      expect(n.tekst.toLowerCase()).not.toContain('punktem odniesienia');
+      expect(n.tekst).not.toMatch(/:\s/);
+      for (const z of zdaniaTekstu(n.tekst)) {
+        const k = kluczZdania(z), o = trojkaOtwarcia(z), c = trojkaZamkniecia(z);
+        expect(zdania.has(k), k).toBe(false);
+        expect(otwarcia.has(o), o).toBe(false);
+        expect(zamkniecia.has(c), c).toBe(false);
+        zdania.add(k); otwarcia.add(o); zamkniecia.add(c);
+      }
+    }
   });
 
   it('edycja poniżej 350 znaków zostaje zapisana do ostrzeżenia w widoku', () => {
@@ -107,5 +123,32 @@ describe('pisma o zabezpieczenia', () => {
     expect(tekstLicznika(pelne)).toContain('Pisma o zabezpieczenia: 3/3');
     const luty = przelicz(pusteDane('2026-02'), cfg, undefined, undefined, { dzis: '2026-02-20' });
     expect(luty.kopiaSzefa).toMatchObject({ termin: '2026-02-20', poTerminie: false });
+  });
+
+  it('pismo nazywa konkretny problem własnymi słowami i miesiącem, a bez danych jest do uzupełnienia', () => {
+    const dane: DaneKontroli = {
+      ...pusteDane('2026-12'),
+      ankiety: [
+        { obiekt: 'ALFA LOGISTYKA WARSZAWA ul.TESTOWA 5', typ: 'Kontrola', data: '2026-12-04', od: '09:00', pytanie: 'Czy monitoring CCTV działa?', odpowiedz: 'NIE' },
+        { obiekt: 'BETA SERWIS WARSZAWA ul.PRÓBNA 1', typ: 'Kontrola', data: '2026-11-18', od: '10:00', pytanie: 'Czy ogrodzenie jest kompletne?', odpowiedz: 'TAK', uwagi: 'przerwa przy bramie' },
+        { obiekt: 'GAMMA WARSZAWA ul.ZIELONA 2', typ: 'Kontrola', data: '2026-12-09', od: '18:00', pytanie: 'Czy oświetlenie jest sprawne?', odpowiedz: 'NIE' },
+      ],
+      pisma: { idRof: [1, 2, 3] },
+    };
+    const pisma = pismaMiesiaca(ctx(dane));
+    expect(pisma.map((p) => p.doUzupelnienia)).toEqual([false, false, false]);
+    expect(pisma[0].tekst).toMatch(/W grudniu/);
+    expect(pisma[0].tekst.toLowerCase()).toMatch(/kamer|monitoring/);
+    expect(pisma[0].tekst).not.toContain('Czy monitoring CCTV działa?');
+    expect(pisma[1].tekst).toMatch(/W listopadzie/);
+    expect(pisma[1].tekst.toLowerCase()).toMatch(/ogrodzen|bram/);
+    expect(pisma[2].tekst.toLowerCase()).toMatch(/oświetl|oswietl|zmroku|widoczn|świat/);
+    expect(pisma[0].tekst.toLowerCase()).toMatch(/obraz|kamer|zapis/);
+    expect(pisma[2].uzasadnienie.toLowerCase()).toMatch(/świat|zmroku|obchód|oświet/);
+    expect(new Set(pisma.map((p) => p.otwarcie)).size).toBe(3);
+    expect(new Set(pisma.map((p) => p.uzasadnienie)).size).toBe(3);
+    expect(new Set(pisma.map((p) => p.zakonczenie)).size).toBe(3);
+    const puste = pismaMiesiaca(ctx({ ...pusteDane('2026-12'), pisma: { idRof: [4, 5, 6] } }));
+    expect(puste.every((p) => p.doUzupelnienia && p.tekst.includes('Do uzupełnienia'))).toBe(true);
   });
 });

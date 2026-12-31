@@ -83,7 +83,8 @@ export function PismaNorma({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; 
         <div class="wpis">
           <div>
             <b>{p.nazwa}</b>
-            <div class="drobny">{p.tekst}</div>
+            <p>{p.tekst}</p>
+            {p.doUzupelnienia && <p class="zolty">Do uzupełnienia: brak konkretnej obserwacji z ankiety albo kontroli.</p>}
             <div class="drobny">{p.wyslane ? `wysłane ${dm(p.wyslane)}` : 'niewysłane'}</div>
             <label>Obiekt
               <select value={p.idRof} onChange={(e) => {

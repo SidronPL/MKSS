@@ -4,93 +4,195 @@ import type { Config, NotionObiekt, RofRow } from './types';
 import { przypiszObiekt, type DaneKontroli } from './kontrole';
 import { klucz } from './text';
 
-export const PROG_PODOBIENSTWA = 0.34;
+export const PROG_PODOBIENSTWA = 0.22;
 export const MIN_ZNAKOW = 350;
 export const CEL_MIN = 400;
 export const CEL_MAX = 480;
 export const MAX_ZNAKOW = 560;
 
 const OTWARCIE = [
-  'Na spotkaniu z klientem omówiono bieżący stan ochrony obiektu i ustalenia na najbliższy okres.',
-  'Spotkanie dotyczyło codziennej służby, kontaktu z klientem i spraw wymagających dalszej obserwacji.',
-  'Podczas rozmowy z przedstawicielem klienta zebrano uwagi do organizacji ochrony i porządku na obiekcie.',
-  'Kierownik ochrony przedstawił klientowi skrót obserwacji z ostatnich tygodni i przyjął zgłoszone oczekiwania.',
-  'Rozmowa skupiła się na ciągłości służby, obiegu informacji i sprawach zgłaszanych przy obchodach.',
-  'Ustalono, że wnioski ze spotkania zostaną sprawdzone przy kolejnych kontrolach na obiekcie.',
+  'Na spotkaniu z klientem przeszliśmy bieżący stan ochrony i sprawy, które wracały przy ostatnich obchodach.',
+  'Rozmowa z przedstawicielem klienta dotyczyła codziennej służby i kontaktu w sprawach zgłaszanych na bieżąco.',
+  'Klient opisał oczekiwania wobec porządku na obiekcie, a ja zebrałem uwagi do organizacji ochrony.',
+  'Spotkanie zaczęło się od krótkiego omówienia ostatnich tygodni i tego, co wymaga dalszej obserwacji.',
+  'Przyjąłem zgłoszone oczekiwania i potwierdziłem, że sprawdzę je przy najbliższych kontrolach.',
+  'Rozmawialiśmy o ciągłości służby, obiegu informacji i sprawach, które pojawiają się przy obchodzie.',
+  'Kierownik ochrony przedstawił klientowi spokojny skrót obserwacji i wysłuchał uwag do pracy posterunku.',
+  'Ustaliliśmy, że wnioski z tej rozmowy zostaną sprawdzone bez przenoszenia ich od razu do zamkniętej listy.',
+  'Klient chciał wiedzieć, jak wygląda służba na co dzień i gdzie informacja dociera zbyt późno.',
+  'Omówiliśmy kontakt z klientem oraz sposób zgłaszania spraw, które nie powinny czekać do kolejnego spotkania.',
+  'Na początku rozmowy klient wskazał, co w ostatnim czasie było dla niego najważniejsze przy ochronie obiektu.',
+  'Spotkanie miało charakter roboczy i dotyczyło służby, a nie jednorazowego zdarzenia.',
 ];
-const OBSADA = [
+const SRODEK = [
   'Obsada była omawiana pod kątem ciągłości zmian i zastępstw, bez wskazywania danych osobowych.',
-  'Zwrócono uwagę na rotację pracowników i potrzebę utrzymania stałej obsady na zmianach.',
-  'Klient pytał o stabilność zespołu; potwierdzono bieżące uzupełnianie zmian zgodnie z grafikiem.',
-  'Omówiono przekazanie służby i sposób zgłaszania nieobecności, żeby nie zostawiać luki na posterunku.',
-  'Przyjęto, że zmiany kadrowe będą komunikowane klientowi z wyprzedzeniem, w zakresie niezbędnym do służby.',
-];
-const TECH = [
-  'W ankietach wraca temat sprawności monitoringu i potrzeby spokojnego przeglądu obrazu z kamer.',
-  'Zgłoszenia dotyczą też ogrodzenia i dostępu na teren; ustalono obserwację tych miejsc przy obchodach.',
-  'Poruszono oświetlenie ciągów i miejsc słabiej widocznych po zmroku.',
-  'Omówiono zabezpieczenie przeciwpożarowe i dostęp do sprzętu, bez rozstrzygania spraw technicznych na miejscu.',
-  'Wizerunek służby, umundurowanie i porządek na posterunku pozostają stałym punktem kontroli.',
-  'Klient zwrócił uwagę na porządek w strefie wejścia i czytelność zasad wejścia dla gości.',
-];
-const DOK = [
-  'Dokumentacja obiektu, w tym instrukcja i dziennik szkoleń, wymaga uzupełnienia tam, gdzie są braki.',
-  'Przypomniano o szkoleniach pracowników i o tym, że braki w dokumentacji trzeba domknąć w tym miesiącu.',
-  'Ustalono sprawdzenie teczki obiektu i aktualności instrukcji przy najbliższej wizycie.',
-  'Szkolenia stanowiskowe zostaną potwierdzone wpisem, jeśli w tym miesiącu jeszcze ich nie odnotowano.',
+  'Zwróciłem uwagę na rotację pracowników i potrzebę utrzymania stałej obsady na zmianach.',
+  'Klient pytał o stabilność zespołu, a ja potwierdziłem bieżące uzupełnianie zmian zgodnie z grafikiem.',
+  'Omówiliśmy przekazanie służby i sposób zgłaszania nieobecności, żeby nie zostawiać luki na posterunku.',
+  'Zmiany kadrowe będą komunikowane klientowi z wyprzedzeniem, w zakresie potrzebnym do służby.',
+  'Przy wejściu sprawdziliśmy, czy zasady dla gości są czytelne i stosowane przez zmianę.',
+  'Omówiliśmy sposób przekazywania uwag między zmianami bez zbędnej zwłoki.',
+  'Zwróciliśmy uwagę na miejsca, w których obchód bywa krótszy niż zakłada instrukcja.',
+  'Klient oczekiwał spokojnej informacji zwrotnej po kolejnej kontroli.',
+  'Drobne usterki mają być zgłaszane od razu, a nie dopiero na następnym spotkaniu.',
+  'Poruszyliśmy widoczność posterunku i możliwość szybkiego kontaktu z pracownikiem.',
+  'Sprawdziliśmy, czy książka służby jest prowadzona czytelnie i na bieżąco.',
+  'Rozmowa objęła także czas reakcji na zgłoszenie z terenu obiektu.',
+  'Porządek w pomieszczeniu służby pozostaje elementem codziennej kontroli.',
+  'Omówiliśmy dostęp do kluczy i sposób ich zdawania po zakończeniu zmiany.',
+  'Klient pytał o stałość obsady w godzinach największego ruchu.',
+  'Poruszyliśmy sprawność przycisku napadowego i sposób jego sprawdzenia.',
+  'Rozmowa dotyczyła także szkoleń i potwierdzenia ich w dokumentacji obiektu.',
+  'Dokumentacja obiektu wymaga uzupełnienia tam, gdzie instrukcja albo dziennik szkoleń mają braki.',
+  'Przypomniałem o szkoleniach pracowników i o domknięciu braków w dokumentacji jeszcze w tym miesiącu.',
+  'Przy najbliższej wizycie sprawdzę teczkę obiektu i aktualność instrukcji.',
+  'Szkolenia stanowiskowe potwierdzimy wpisem, jeśli w tym miesiącu jeszcze ich nie odnotowano.',
+  'Wizerunek służby, umundurowanie i porządek na posterunku zostają stałym punktem kontroli.',
+  'Klient zwrócił uwagę na porządek w strefie wejścia i czytelność zasad dla gości.',
+  'Zakres ustaleń pozostaje ogólny i dotyczy całego obiektu.',
+  'Nie formułowaliśmy nowych zobowiązań finansowych.',
+  'Sprawy szczegółowe sprawdzę przy obchodzie, a nie na podstawie jednego zgłoszenia.',
+  'Klient prosił o rzeczowy kontakt, bez zbędnego rozbudowywania korespondencji.',
+  'Ustalenia mają charakter roboczy i zweryfikuję je przy następnej wizycie.',
+  'Obserwacja obejmuje całą zmianę, a nie jeden wybrany fragment służby.',
+  'Dalszy kontakt będzie rzeczowy i ograniczony do spraw ochrony.',
+  'Monitoring i obraz z kamer omówiliśmy jako sprawę do spokojnego sprawdzenia przy obchodzie.',
+  'Ogrodzenie i dostęp na teren zostają pod obserwacją, zwłaszcza w miejscach słabiej widocznych.',
+  'Oświetlenie ciągów po zmroku wróciło w rozmowie jako warunek bezpiecznego obchodu.',
+  'Zabezpieczenie przeciwpożarowe i dostęp do sprzętu omówiliśmy bez rozstrzygania spraw technicznych na miejscu.',
+  'Kontrola dostępu i rejestr wejść pojawiły się przy uwadze o osobach postronnych.',
+  'Klient pytał, czy zmiana wie, komu można wydać klucz i jak to zapisać.',
+  'Przy bramie ustaliliśmy, że pracownik ma widzieć, kto wchodzi i z jakiego powodu.',
+  'Słabsze światło przy dojściu utrudnia obchód, więc wrócimy do tego przy wieczornej kontroli.',
+  'Kamera przy wjeździe nie zawsze daje czytelny obraz, co klient chce mieć sprawdzone.',
+  'Przerwa w ogrodzeniu była widoczna przy ostatnim obchodzie i wymaga ponownego obejrzenia.',
+  'Gaśnica albo oznakowanie drogi ewakuacji nie były opisane w sposób, który zmiana potrafi wskazać.',
+  'Brak stałej obsady w jednej ze zmian klient uznał za sprawę do szybkiego wyjaśnienia.',
+  'Wejście bez kontroli karty albo listy gości zostawia lukę, którą da się zamknąć prostą procedurą.',
 ];
 const KONIEC = [
   'Kolejne spotkanie posłuży do sprawdzenia, czy ustalenia są widoczne w codziennej służbie.',
-  'Wnioski zapisano ogólnie, bez przenoszenia pojedynczych zdań z wcześniejszych notatek.',
-  'Do czasu następnej kontroli obiekt pozostaje w bieżącej obserwacji kierownika.',
-  'Ustalenia przekazano jako kierunek pracy, a nie jako zamkniętą listę usterek.',
-  'Strony potwierdziły kontakt w razie powtórzenia się zgłoszonych spraw.',
-  'Notatkę sporządzono na potrzeby wewnętrznego rejestru kontroli i rozmowy z klientem.',
-];
-const WSTAWSKI = [
-  'Zakres ustaleń pozostaje ogólny i dotyczy całego obiektu.',
-  'Nie formułowano nowych zobowiązań finansowych.',
-  'Sprawy szczegółowe będą sprawdzane przy obchodzie, nie na podstawie jednego zgłoszenia.',
-  'Klient prosił o rzeczowy kontakt, bez zbędnego rozbudowywania korespondencji.',
-  'Ustalenia mają charakter roboczy i zostaną zweryfikowane przy następnej wizycie.',
-  'Nie przenoszono do notatki pojedynczych zdań z wcześniejszych rozmów.',
-  'Obserwacja obejmuje całą zmianę, a nie jeden wybrany fragment służby.',
-  'Dalszy kontakt będzie rzeczowy i ograniczony do spraw ochrony.',
-];
-const MIESIAC = ['stycznia', 'lutego', 'marca', 'kwietnia', 'maja', 'czerwca', 'lipca', 'sierpnia', 'września', 'października', 'listopada', 'grudnia'];
-const ROZNE = [
-  'Przy wejściu sprawdzono, czy zasady dla gości są czytelne i stosowane.',
-  'Omówiono sposób przekazywania uwag między zmianami bez zbędnej zwłoki.',
-  'Zwrócono uwagę na miejsca, w których obchód bywa krótszy niż zakłada instrukcja.',
-  'Klient oczekiwał spokojnej informacji zwrotnej po kolejnej kontroli.',
-  'Ustalono, że drobne usterki będą zgłaszane od razu, a nie dopiero na spotkaniu.',
-  'Poruszono widoczność posterunku i możliwość szybkiego kontaktu z pracownikiem.',
-  'Sprawdzono, czy książka służby jest prowadzona czytelnie i na bieżąco.',
-  'Rozmowa objęła także czas reakcji na zgłoszenie z terenu obiektu.',
-  'Przyjęto, że porządek w pomieszczeniu służby pozostaje elementem codziennej kontroli.',
-  'Omówiono dostęp do kluczy i sposób ich zdawania po zakończeniu zmiany.',
-  'Zwrócono uwagę na oświetlenie dojścia i miejsca słabiej widoczne wieczorem.',
-  'Klient pytał o stałość obsady w godzinach największego ruchu.',
-  'Ustalono obserwację ogrodzenia i bramy przy najbliższych obchodach.',
-  'Poruszono sprawność przycisku napadowego i sposób jego sprawdzenia.',
-  'Rozmowa dotyczyła także szkoleń i potwierdzenia ich w dokumentacji obiektu.',
-  'Przyjęto, że wnioski z tego spotkania wrócą przy kolejnej wizycie kierownika.',
+  'Do czasu następnej kontroli obiekt zostaje w bieżącej obserwacji kierownika.',
+  'Ustalenia przekazałem jako kierunek pracy, a nie jako zamkniętą listę usterek.',
+  'Strony potwierdziły kontakt, jeśli zgłoszone sprawy się powtórzą.',
+  'Notatkę zapisałem na potrzeby rejestru kontroli i dalszej rozmowy z klientem.',
+  'Wrócę do tych spraw przy najbliższej wizycie i dam klientowi krótką informację.',
+  'Na tym etapie wystarczy obserwacja i spokojne domknięcie tego, co da się poprawić od razu.',
+  'Klient zgodził się, że szczegóły sprawdzimy na miejscu, bez dokładania nowych ustaleń.',
+  'Zamknąłem rozmowę prośbą o sygnał, gdyby któraś ze spraw wróciła przed kolejną kontrolą.',
+  'Zostawiam obiekt pod zwykłym nadzorem i wrócę do rozmowy po następnej kontroli.',
+  'Ustaliliśmy termin kolejnego kontaktu dopiero po sprawdzeniu zgłoszonych miejsc.',
+  'Na koniec potwierdziłem, że notatka opisuje rozmowę, a nie protokół usterek.',
+  'Dalsze kroki zależą od tego, co pokaże najbliższy obchód.',
+  'Klient przyjął, że odpowiedź dostanie po sprawdzeniu, a nie od razu na spotkaniu.',
+  'Rozmowę zakończyliśmy bez nowych deklaracji poza tym, co da się zweryfikować na obiekcie.',
+  'Zapisuję ten przebieg, żeby przy następnej wizycie było wiadomo, od czego zacząć.',
+  'Po kontroli dam znać, czy zgłoszone miejsca wyglądają tak samo jak w dniu spotkania.',
+  'Na razie nie zamykam tematu i zostawiam go do sprawdzenia w normalnym toku kontroli.',
+  'Ostatnie zdanie rozmowy dotyczyło spokojnego kontaktu, bez pośpiechu i bez dodatkowych pism.',
+  'Kończę notatkę na tym, co klient uznał za warte obserwacji w najbliższych tygodniach.',
+  'Wracam do obiektu w zwykłym planie kontroli i wtedy sprawdzę, czy rozmowa coś zmieniła.',
+  'Nie dokładam tu nowych wniosków, dopóki nie zobaczę obiektu przy kolejnej wizycie.',
 ];
 
-export const PULA_WARIANTOW = OTWARCIE.length * OBSADA.length * TECH.length * DOK.length * KONIEC.length * WSTAWSKI.length;
+export const PULA_WARIANTOW = OTWARCIE.length * SRODEK.length * KONIEC.length;
 
-const ROZWIAZANIA: { id: string; tekst: string; tagi: string[] }[] = [
-  { id: 'kamery', tekst: 'kamery z analityką i detekcją przekroczenia linii', tagi: ['cctv', 'monitoring', 'kamera'] },
-  { id: 'led', tekst: 'doświetlenie LED z czujnikiem ruchu', tagi: ['oswietlenie', 'swiatlo', 'led'] },
-  { id: 'plot', tekst: 'naprawa lub podwyższenie ogrodzenia', tagi: ['ogrodzenie', 'plot', 'brama'] },
-  { id: 'karta', tekst: 'kontrola dostępu na kartę', tagi: ['dostep', 'wejscie', 'karta'] },
-  { id: 'goscie', tekst: 'rejestr gości', tagi: ['gosc', 'wejscie', 'rejestr'] },
-  { id: 'napad', tekst: 'przycisk napadowy', tagi: ['napad', 'alarm', 'przycisk'] },
-  { id: 'obchod', tekst: 'system kontroli obchodów', tagi: ['obchod', 'patrol'] },
-  { id: 'zdalny', tekst: 'monitoring zdalny', tagi: ['cctv', 'monitoring', 'zdaln'] },
-  { id: 'szkolenie', tekst: 'szkolenie pracowników ochrony', tagi: ['szkolenie', 'wizerunek', 'mundur'] },
-  { id: 'klucze', tekst: 'procedura wydawania i zdawania kluczy', tagi: ['klucz', 'dostep'] },
-  { id: 'znak', tekst: 'czytelne oznakowanie stref i zasad wejścia', tagi: ['oznak', 'porzadek', 'wejscie'] },
+const MIESIAC_W = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
+
+type RodzajProblemu = 'cctv' | 'ogrodzenie' | 'oswietlenie' | 'ppoz' | 'dostep' | 'obsada';
+
+const OPIS_PROBLEMU: Record<RodzajProblemu, string[]> = {
+  cctv: [
+    'obraz z kamer nie dawał pełnego podglądu terenu',
+    'monitoring nie pozwalał spokojnie sprawdzić, co działo się przy wjeździe',
+    'zapis z kamer był niepełny albo nieczytelny w miejscu, które klient wskazał',
+  ],
+  ogrodzenie: [
+    'ogrodzenie nie zamykało terenu w sposób ciągły',
+    'przy ogrodzeniu albo bramie została luka widoczna podczas obchodu',
+    'teren dało się obejść w miejscu, gdzie ogrodzenie wymaga naprawy',
+  ],
+  oswietlenie: [
+    'część dojść pozostawała słabo oświetlona po zmroku',
+    'oświetlenie nie obejmowało miejsca, które zmiana obchodzi wieczorem',
+    'po zmroku kilka punktów terenu było słabo widocznych',
+  ],
+  ppoz: [
+    'zabezpieczenie przeciwpożarowe wymagało sprawdzenia, bo zgłoszono brak albo usterkę',
+    'sprzęt przeciwpożarowy albo jego oznakowanie nie były opisane tak, by zmiana mogła je wskazać',
+    'przy kontroli przeciwpożarowej została sprawa niedomknięta',
+  ],
+  dostep: [
+    'kontrola dostępu nie oddzielała osób uprawnionych od pozostałych wejść',
+    'wejście na teren nie było prowadzone tak, by było wiadomo, kto i po co wchodzi',
+    'przy wejściu brakowało stałej zasady wpuszczania gości i wydawania kluczy',
+  ],
+  obsada: [
+    'obsada nie zapewniała ciągłości służby na zmianach',
+    'na obiekcie nie było widać stałej obsady potrzebnej do utrzymania posterunku',
+    'zmiany nie były obsadzone tak, by nie zostawała luka przy przekazaniu służby',
+  ],
+};
+
+const ROZWIAZANIA: Record<RodzajProblemu, string[]> = {
+  cctv: ['kamery z analityką przekroczenia linii', 'monitoring zdalny wybranych punktów'],
+  ogrodzenie: ['naprawę albo podwyższenie ogrodzenia', 'czytelne oznakowanie stref przy bramie'],
+  oswietlenie: ['doświetlenie LED z czujnikiem ruchu', 'sprawdzenie ciągów, którymi idzie obchód'],
+  ppoz: ['szkolenie pracowników ochrony z dostępu do sprzętu', 'czytelne oznakowanie stref i dróg'],
+  dostep: ['kontrolę dostępu na kartę', 'rejestr gości', 'procedurę wydawania i zdawania kluczy'],
+  obsada: ['szkolenie pracowników ochrony', 'system kontroli obchodów'],
+};
+
+const PISMO_OTW = [
+  'Szanowni Państwo, wracam do sprawy zauważonej przy kontroli tego obiektu.',
+  'Dzień dobry, piszę po obchodzie, bo jedna ze spraw wymaga spokojnego uporządkowania.',
+  'Szanowni Państwo, przekazuję obserwację z kontroli i propozycję, od czego można zacząć.',
+  'Dzień dobry, po ostatnich wejściach na obiekt chcę nazwać sprawę, która wróciła w ankiecie.',
+  'Szanowni Państwo, kieruję to pismo po kontroli, bez dokładania spraw, których nie widziałem.',
+  'Dzień dobry, opisuję jedną konkretną obserwację i dwa rozwiązania do rozważenia.',
+];
+const PISMO_UZASADNIENIE: Record<RodzajProblemu | 'ogolne', string[]> = {
+  cctv: [
+    'Bez czytelnego obrazu trudniej ustalić, co wydarzyło się przy wjeździe i na terenie.',
+    'Jeśli zapis z kamer zostanie niepełny, kontrola po zdarzeniu nie da spokojnej odpowiedzi.',
+  ],
+  ogrodzenie: [
+    'Przerwa w ogrodzeniu zostawia drogę wejścia poza bramą i utrudnia obchód.',
+    'Przy nieszczelnym ogrodzeniu zmiana nie ma pewności, że teren jest zamknięty.',
+  ],
+  oswietlenie: [
+    'Słabe światło po zmroku utrudnia obchód i wydłuża czas reakcji zmiany.',
+    'W nieoświetlonym dojściu łatwiej przeoczyć osobę albo przeszkodę przy wieczornej kontroli.',
+  ],
+  ppoz: [
+    'Niedomknięte zabezpieczenie przeciwpożarowe zostawia zmianę bez jasnej informacji, gdzie jest sprzęt.',
+    'Przy usterce przeciwpożarowej reakcja zależy od tego, czy pracownik potrafi wskazać sprzęt i drogę.',
+  ],
+  dostep: [
+    'Bez stałej kontroli wejścia trudniej oddzielić osoby uprawnione od pozostałych.',
+    'Jeśli nie wiadomo, kto wchodzi i po co, luka zostaje przy każdym przekazaniu służby.',
+  ],
+  obsada: [
+    'Brak ciągłej obsady zostawia posterunek bez osoby, która może przyjąć zgłoszenie.',
+    'Przy luce w obsadzie przekazanie służby i obchód nie dają się utrzymać w zwykłym rytmie.',
+  ],
+  ogolne: [
+    'Bez konkretnej obserwacji nie wskazuję ryzyka, którego nie da się jeszcze nazwać.',
+    'Ogólna ocena bez danych z kontroli mogłaby wskazać sprawę, której na obiekcie nie było.',
+  ],
+};
+const PISMO_KONIEC = [
+  'Chętnie omówię zakres możliwy do wdrożenia w najbliższym czasie.',
+  'Proszę o informację, od którego punktu możemy zacząć.',
+  'Jestem do dyspozycji przy wyborze rozwiązania pasującego do codziennej służby.',
+  'Wystarczy krótka odpowiedź, czy możemy przygotować pierwszy krok.',
+  'Mogę przyjechać na krótkie spotkanie i pokazać miejsce, którego dotyczy obserwacja.',
+  'Jeśli wolą Państwo inną kolejność prac, proszę o wskazanie, co jest pilniejsze.',
+];
+const PISMO_OGOLNE = [
+  'Na tym obiekcie nie mam jeszcze ankiety ani uwagi, z której dałoby się nazwać konkretną usterkę.',
+  'Brakuje danych z kontroli, więc to pismo zostawiam jako szkic do uzupełnienia po najbliższej wizycie.',
+  'Nie wpisuję tu ogólnej oceny zabezpieczeń, dopóki nie będzie obserwacji z konkretnego miesiąca.',
 ];
 
 function hash(s: string): number {
@@ -101,8 +203,11 @@ function hash(s: string): number {
 function wybierz<T>(pula: T[], ziarno: number, sol: number): T {
   return pula[(ziarno + sol * 17) % pula.length];
 }
+function tokeny(s: string): string[] {
+  return klucz(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+}
 function slowa(s: string): string[] {
-  return klucz(s).replace(/[^a-z0-9]+/g, ' ').split(' ').filter((w) => w.length > 2);
+  return tokeny(s).filter((w) => w.length > 2);
 }
 export function podobienstwo(a: string, b: string): number {
   const trojki = (s: string) => {
@@ -118,8 +223,18 @@ export function podobienstwo(a: string, b: string): number {
   return wsp / (A.size + B.size - wsp);
 }
 
-function dopasuj(tekst: string, temat: string): boolean {
-  return klucz(tekst).includes(temat);
+export function zdaniaTekstu(tekst: string): string[] {
+  return tekst.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
+}
+export function kluczZdania(zdanie: string): string {
+  return tokeny(zdanie).join(' ');
+}
+export function trojkaOtwarcia(zdanie: string): string {
+  return tokeny(zdanie).slice(0, 3).join(' ');
+}
+export function trojkaZamkniecia(zdanie: string): string {
+  const t = tokeny(zdanie);
+  return t.slice(Math.max(0, t.length - 3)).join(' ');
 }
 
 export interface KontekstGeneratora {
@@ -152,55 +267,89 @@ function notatkaErps(dane: DaneKontroli, cfg: Config, idRof: number): { tekst: s
   return a ? { tekst: a.uwagi!.trim(), data: a.data } : undefined;
 }
 
-function tematy(ctx: KontekstGeneratora, idRof: number): string[] {
-  const t: string[] = [];
-  const ank = ankietyObiektu([ctx.dane, ...ctx.poprzednie], ctx.cfg, idRof);
-  const blob = ank.map((a) => `${a.pytanie} ${a.odpowiedz} ${a.uwagi ?? ''}`).join(' ');
-  if (ank.some((a) => /^nie$/i.test(a.odpowiedz))) t.push('odpowiedzi wymagające sprawdzenia');
-  if (dopasuj(blob, 'cctv') || dopasuj(blob, 'kamer')) t.push('monitoring');
-  if (dopasuj(blob, 'ogrod')) t.push('ogrodzenie');
-  if (dopasuj(blob, 'oswiet') || dopasuj(blob, 'swiat')) t.push('oświetlenie');
-  if (dopasuj(blob, 'poz') || dopasuj(blob, 'ppo')) t.push('zabezpieczenie przeciwpożarowe');
-  if (dopasuj(blob, 'wizer') || dopasuj(blob, 'mundur')) t.push('wizerunek służby');
-  if (dopasuj(blob, 'porzad')) t.push('porządek');
-  const osoby = (ctx.rof ?? []).filter((r) => r.idRof === idRof).length;
-  if (osoby) t.push('obsada');
-  const k = (ctx.karty ?? []).find((x) => x.idRof === idRof);
-  if (k && (!k.teczka || !k.dziennikSzkolen || !k.instrukcja.length)) t.push('dokumentacja');
-  if (ctx.dane.wiersze.some((w) => klucz(w.typ) === klucz('Szkolenie'))) t.push('szkolenia');
-  if (!t.length) t.push('bieżąca służba');
-  return t;
+function rodzajZTekstu(tekst: string): RodzajProblemu | undefined {
+  const k = klucz(tekst);
+  if (k.includes('cctv') || k.includes('kamer') || k.includes('monitoring')) return 'cctv';
+  if (k.includes('ogrod') || k.includes('plot') || k.includes('bram')) return 'ogrodzenie';
+  if (k.includes('oswiet') || k.includes('swiat') || k.includes('led')) return 'oswietlenie';
+  if (k.includes('ppoz') || k.includes('ppo') || k.includes('pozar') || k.includes('gasnic')) return 'ppoz';
+  if (k.includes('dostep') || k.includes('kart') || k.includes('wejsc') || k.includes('klucz')) return 'dostep';
+  if (k.includes('obsad') || k.includes('kadr')) return 'obsada';
+  return undefined;
 }
 
-function zlozNotatke(idRof: number, okres: string, wersja: number, tem: string[]): string {
+interface ProblemObiektu { rodzaj: RodzajProblemu; okres: string }
+
+function problemyObiektu(ctx: KontekstGeneratora, idRof: number): ProblemObiektu[] {
+  const out: ProblemObiektu[] = [];
+  const widziane = new Set<string>();
+  for (const a of ankietyObiektu([ctx.dane, ...ctx.poprzednie], ctx.cfg, idRof)) {
+    const uwaga = (a.uwagi ?? '').trim();
+    if (!/^nie$/i.test(a.odpowiedz) && !uwaga) continue;
+    const rodzaj = rodzajZTekstu(`${a.pytanie} ${uwaga}`);
+    if (!rodzaj || widziane.has(rodzaj)) continue;
+    widziane.add(rodzaj);
+    out.push({ rodzaj, okres: a.data.slice(0, 7) });
+  }
+  if (ctx.rof && ctx.rof.filter((r) => r.idRof === idRof).length === 0 && !widziane.has('obsada')) {
+    out.push({ rodzaj: 'obsada', okres: ctx.okres });
+  }
+  return out;
+}
+
+function tematyNotatki(problemy: ProblemObiektu[]): string[] {
+  return problemy.map((p) => p.rodzaj);
+}
+
+interface Zajete { zdania: Set<string>; otwarcia: Set<string>; zamkniecia: Set<string> }
+function pusteZajete(): Zajete {
+  return { zdania: new Set(), otwarcia: new Set(), zamkniecia: new Set() };
+}
+function wolneZdanie(zdanie: string, zajete: Zajete): boolean {
+  const k = kluczZdania(zdanie);
+  if (!k || zajete.zdania.has(k)) return false;
+  const o = trojkaOtwarcia(zdanie), z = trojkaZamkniecia(zdanie);
+  return !zajete.otwarcia.has(o) && !zajete.zamkniecia.has(z);
+}
+function zajmij(tekst: string, zajete: Zajete) {
+  for (const z of zdaniaTekstu(tekst)) {
+    zajete.zdania.add(kluczZdania(z));
+    zajete.otwarcia.add(trojkaOtwarcia(z));
+    zajete.zamkniecia.add(trojkaZamkniecia(z));
+  }
+}
+function wybierzWolne(pula: string[], ziarno: number, sol: number, zajete: Zajete, lokalne: Zajete): string | undefined {
+  for (let i = 0; i < pula.length; i++) {
+    const zd = pula[(ziarno + sol * 17 + i) % pula.length];
+    if (wolneZdanie(zd, zajete) && wolneZdanie(zd, lokalne)) return zd;
+  }
+  return undefined;
+}
+
+function zlozNotatke(idRof: number, okres: string, wersja: number, tematy: string[], zajete: Zajete): string {
   const z = hash(`${idRof}|${okres}|${wersja}`);
-  const zdania = [
-    wybierz(OTWARCIE, z, 1),
-    wybierz(OBSADA, z, 2),
-    wybierz(TECH, z, 3),
-    wybierz(DOK, z, 4),
-    `W ${MIESIAC[Number(okres.slice(5, 7)) - 1]} punktem odniesienia są: ${tem.slice(0, 3).join(', ')}.`,
-    wybierz(KONIEC, z, 6),
-    wybierz(WSTAWSKI, z, 7),
-    wybierz(ROZNE, z, 8),
-    wybierz(ROZNE, z, 11),
-  ];
-  const srodek = zdania.slice(1, 8);
-  if (z % 2) srodek.reverse();
-  let tekst = [zdania[0], ...srodek, zdania[8]].join(' ');
+  const lokalne = pusteZajete();
+  const wziete: string[] = [];
+  const dodaj = (pula: string[], sol: number) => {
+    const zd = wybierzWolne(pula, z, sol, zajete, lokalne);
+    if (!zd) return;
+    wziete.push(zd);
+    zajmij(zd, lokalne);
+  };
+  dodaj(OTWARCIE, 1);
+  const prefer = SRODEK.filter((s) => tematy.some((t) => rodzajZTekstu(s) === t));
+  const reszta = SRODEK.filter((s) => !prefer.includes(s));
+  for (let i = 0; i < 3; i++) dodaj(prefer.length ? prefer : reszta, 2 + i);
+  dodaj(reszta, 8);
+  dodaj(KONIEC, 6);
   let i = 0;
-  while (tekst.length < CEL_MIN && i < 8) {
-    const dop = WSTAWSKI[(z + i) % WSTAWSKI.length];
-    if (tekst.includes(dop)) { i++; continue; }
-    if (tekst.length + 1 + dop.length > CEL_MAX && tekst.length >= MIN_ZNAKOW) break;
-    tekst += ` ${dop}`;
+  while (wziete.join(' ').length < CEL_MIN && i < SRODEK.length) {
+    dodaj(SRODEK, 20 + i);
     i++;
   }
-  if (tekst.length > CEL_MAX) {
-    const krotszy = tekst.slice(0, CEL_MAX).replace(/\s+\S*$/, '');
-    if (krotszy.length >= MIN_ZNAKOW) tekst = /[.!?]$/.test(krotszy) ? krotszy : `${krotszy}.`;
-  }
-  if (tekst.length > MAX_ZNAKOW) tekst = tekst.slice(0, MAX_ZNAKOW).replace(/\s+\S*$/, '') + '.';
+  while (wziete.join(' ').length > CEL_MAX && wziete.length > 4) wziete.splice(wziete.length - 2, 1);
+  let tekst = wziete.join(' ');
+  if (tekst.length > MAX_ZNAKOW) tekst = zdaniaTekstu(tekst).slice(0, -1).join(' ');
   return tekst;
 }
 
@@ -217,32 +366,36 @@ export interface NotatkaWidok {
 export function notatkiMiesiaca(ctx: KontekstGeneratora): NotatkaWidok[] {
   const obiekty = ctx.cfg.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj');
   const wynik: NotatkaWidok[] = [];
+  const zajete = pusteZajete();
+  const stare = ctx.poprzednie.slice(0, 3).flatMap((d) => Object.values(d.notatkiGen ?? {}).map((x) => x.tekst ?? '').concat(Object.values(d.notatki).map((n) => n.notatkaSpotkania ?? '')));
   for (const o of obiekty) {
     const nazwa = o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof);
     const edycja = ctx.dane.notatkiGen?.[String(o.idRof)]?.tekst;
     const erps = notatkaErps(ctx.dane, ctx.cfg, o.idRof);
     if (edycja) {
       wynik.push({ idRof: o.idRof, nazwa, tekst: edycja, zrodlo: 'edycja', znakow: edycja.length });
+      zajmij(edycja, zajete);
       continue;
     }
     if (erps) {
       wynik.push({ idRof: o.idRof, nazwa, tekst: erps.tekst, zrodlo: 'erps', data: erps.data, znakow: erps.tekst.length });
+      zajmij(erps.tekst, zajete);
       continue;
     }
     const wersja0 = ctx.dane.notatkiGen?.[String(o.idRof)]?.wersja ?? 0;
-    const tem = tematy(ctx, o.idRof);
+    const tem = tematyNotatki(problemyObiektu(ctx, o.idRof));
     let tekst = '';
-    const inne = wynik.map((n) => n.tekst);
-    const stare = ctx.poprzednie.slice(0, 3).flatMap((d) => Object.values(d.notatkiGen ?? {}).map((x) => x.tekst ?? '').concat(Object.values(d.notatki).map((n) => n.notatkaSpotkania ?? '')));
     let najlepszy = '';
     let najlepsze = 1;
-    for (let v = 0; v < 80; v++) {
-      tekst = zlozNotatke(o.idRof, ctx.okres, wersja0 + v, tem);
-      const naj = Math.max(0, ...[...inne, ...stare].map((s) => (s ? podobienstwo(tekst, s) : 0)));
-      if (tekst.length >= MIN_ZNAKOW && tekst.length <= MAX_ZNAKOW && naj < najlepsze) { najlepsze = naj; najlepszy = tekst; }
-      if (tekst.length >= MIN_ZNAKOW && tekst.length <= MAX_ZNAKOW && naj < PROG_PODOBIENSTWA) { najlepszy = tekst; break; }
+    for (let v = 0; v < 60; v++) {
+      tekst = zlozNotatke(o.idRof, ctx.okres, wersja0 + v, tem, zajete);
+      const naj = Math.max(0, ...[...wynik.map((n) => n.tekst), ...stare].map((s) => (s ? podobienstwo(tekst, s) : 0)));
+      const zdaniaOk = zdaniaTekstu(tekst).every((zd) => wolneZdanie(zd, zajete));
+      if (tekst.length >= MIN_ZNAKOW && tekst.length <= MAX_ZNAKOW && zdaniaOk && naj < najlepsze) { najlepsze = naj; najlepszy = tekst; }
+      if (tekst.length >= MIN_ZNAKOW && tekst.length <= MAX_ZNAKOW && zdaniaOk && naj < PROG_PODOBIENSTWA) { najlepszy = tekst; break; }
     }
     tekst = najlepszy || tekst;
+    zajmij(tekst, zajete);
     wynik.push({ idRof: o.idRof, nazwa, tekst, zrodlo: 'propozycja', znakow: tekst.length });
   }
   for (const n of wynik) {
@@ -260,17 +413,10 @@ export interface PismoWidok {
   znakow: number;
   wyslane?: string;
   problemy: string[];
-}
-
-function problemyObiektu(ctx: KontekstGeneratora, idRof: number): string[] {
-  const ank = ankietyObiektu([ctx.dane, ...ctx.poprzednie], ctx.cfg, idRof);
-  const p: string[] = [];
-  for (const a of ank) {
-    if (/^nie$/i.test(a.odpowiedz) || (a.uwagi ?? '').trim()) p.push(`${a.pytanie} ${a.uwagi ?? ''}`);
-  }
-  const osoby = (ctx.rof ?? []).filter((r) => r.idRof === idRof).length;
-  if (ctx.rof && osoby === 0) p.push('obsada');
-  return p;
+  doUzupelnienia: boolean;
+  otwarcie: string;
+  uzasadnienie: string;
+  zakonczenie: string;
 }
 
 function wybierzObiekty(ctx: KontekstGeneratora): number[] {
@@ -290,67 +436,48 @@ function wybierzObiekty(ctx: KontekstGeneratora): number[] {
   return wybrane;
 }
 
-const PISMO_OTW = [
-  'Szanowni Państwo, po ostatnich kontrolach przekazuję krótką propozycję wzmocnienia zabezpieczeń.',
-  'Dzień dobry, wracam do spraw zauważonych przy obchodach i w ankietach z tego obiektu.',
-  'Szanowni Państwo, piszę w sprawie kilku punktów, które warto uporządkować bez przerywania służby.',
-  'Dzień dobry, poniżej jest obserwacja z kontroli i propozycja rozwiązań do spokojnego rozważenia.',
-];
-const PISMO_RYZYKO = [
-  'Jeśli luka zostanie, rośnie ryzyko wejścia osób nieuprawnionych i opóźnionej reakcji służby.',
-  'Przy powtórzeniu usterki trudniej utrzymać ciągłość ochrony i szybkie przekazanie informacji.',
-  'Bez poprawy słabszy punkt obiektu może utrudnić obchód i wydłużyć czas reakcji.',
-  'Ryzyko dotyczy porządku na terenie oraz możliwości sprawdzenia, co działo się po zmroku.',
-];
-const PISMO_KONIEC = [
-  'Chętnie omówię zakres możliwy do wdrożenia w najbliższym czasie.',
-  'Proszę o informację, które punkty możemy przygotować wspólnie.',
-  'Jestem do dyspozycji przy wyborze rozwiązań pasujących do codziennej służby.',
-  'Wystarczy krótka odpowiedź, od którego punktu zacząć.',
-];
+function miesiacW(okres: string): string {
+  return MIESIAC_W[Number(okres.slice(5, 7)) - 1] ?? okres;
+}
 
-function zlozPismo(idRof: number, okres: string, wersja: number, problemy: string[]): string {
+function zlozPismo(idRof: number, okres: string, wersja: number, indeks: number, problemy: ProblemObiektu[]): { tekst: string; otwarcie: string; uzasadnienie: string; zakonczenie: string; doUzupelnienia: boolean } {
   const z = hash(`pismo|${idRof}|${okres}|${wersja}`);
-  const blob = problemy.join(' ');
-  const pas = ROZWIAZANIA.filter((r) => r.tagi.some((t) => dopasuj(blob, t)));
-  const pula = (pas.length >= 2 ? pas : ROZWIAZANIA).slice();
-  const wybrane: string[] = [];
-  for (let i = 0; i < pula.length && wybrane.length < 2 + (z % 3); i++) {
-    const r = pula[(z + i * 3) % pula.length];
-    if (!wybrane.includes(r.tekst)) wybrane.push(r.tekst);
+  const otwarcie = PISMO_OTW[(indeks + wersja) % PISMO_OTW.length];
+  const pulaUzasadnienia = PISMO_UZASADNIENIE[problemy[0]?.rodzaj ?? 'ogolne'];
+  const uzasadnienie = pulaUzasadnienia[(indeks + wersja) % pulaUzasadnienia.length];
+  const zakonczenie = PISMO_KONIEC[(indeks + 4 + wersja) % PISMO_KONIEC.length];
+  if (!problemy.length) {
+    const tekst = [otwarcie, wybierz(PISMO_OGOLNE, z, 1), uzasadnienie, 'Do uzupełnienia po najbliższej kontroli, gdy będzie konkretna obserwacja.', zakonczenie, 'Z poważaniem, kierownik ochrony.'].join(' ');
+    return { tekst, otwarcie, uzasadnienie, zakonczenie, doUzupelnienia: true };
   }
-  while (wybrane.length < 2) wybrane.push(ROZWIAZANIA[(z + wybrane.length) % ROZWIAZANIA.length].tekst);
-  const obserwacja = problemy.length
-    ? `Na tym obiekcie wróciły sprawy dotyczące: ${[dopasuj(blob, 'cctv') || dopasuj(blob, 'kamer') ? 'monitoringu' : '', dopasuj(blob, 'ogrod') ? 'ogrodzenia' : '', dopasuj(blob, 'oswiet') ? 'oświetlenia' : '', dopasuj(blob, 'porzad') ? 'porządku' : '', dopasuj(blob, 'obsad') ? 'obsady' : ''].filter(Boolean).join(', ') || 'zabezpieczeń zgłoszonych przy kontroli'}.`
-    : 'Przy bieżących kontrolach widać obszar, który warto wzmocnić, zanim stanie się utrudnieniem dla służby.';
-  return [
-    wybierz(PISMO_OTW, z, 1),
-    obserwacja,
-    wybierz(PISMO_RYZYKO, z, 2),
-    `Proponuję rozważyć: ${wybrane.join('; ')}.`,
-    wybierz(PISMO_KONIEC, z, 3),
-    'Z poważaniem, kierownik ochrony.',
-  ].join(' ');
+  const glowne = problemy.slice(0, 2);
+  const obserwacja = glowne.map((p, i) => {
+    const opis = wybierz(OPIS_PROBLEMU[p.rodzaj], z, i + 1);
+    return `W ${miesiacW(p.okres)} ${opis}.`;
+  }).join(' ');
+  const rozw = [...new Set(glowne.flatMap((p) => ROZWIAZANIA[p.rodzaj]))].slice(0, 3);
+  const propozycja = rozw.length === 1 ? `Proponuję ${rozw[0]}.` : `Proponuję ${rozw.slice(0, -1).join(', ')} oraz ${rozw[rozw.length - 1]}.`;
+  const tekst = [otwarcie, obserwacja, uzasadnienie, propozycja, zakonczenie, 'Z poważaniem, kierownik ochrony.'].join(' ');
+  return { tekst, otwarcie, uzasadnienie, zakonczenie, doUzupelnienia: false };
 }
 
 export function pismaMiesiaca(ctx: KontekstGeneratora): PismoWidok[] {
   const ids = wybierzObiekty(ctx);
   const out: PismoWidok[] = [];
-  for (const id of ids) {
+  ids.forEach((id, indeks) => {
     const o = ctx.cfg.obiekty.find((x) => x.idRof === id);
     const nazwa = o?.nazwaNotion ?? o?.nazwaKrotka ?? o?.nazwaRof ?? String(id);
     const problemy = problemyObiektu(ctx, id);
     const wersja = ctx.dane.pisma?.wersje?.[String(id)] ?? 0;
-    let tekst = ctx.dane.pisma?.teksty?.[String(id)] ?? '';
-    if (!tekst) {
-      for (let v = 0; v < 16; v++) {
-        tekst = zlozPismo(id, ctx.okres, wersja + v, problemy);
-        const stare = ctx.poprzednie.slice(0, 3).flatMap((d) => Object.values(d.pisma?.teksty ?? {}));
-        if ([...out.map((p) => p.tekst), ...stare].every((s) => !s || podobienstwo(tekst, s) < PROG_PODOBIENSTWA)) break;
-      }
-    }
-    out.push({ idRof: id, nazwa, tekst, znakow: tekst.length, wyslane: ctx.dane.pisma?.wyslane?.[String(id)], problemy });
-  }
+    const zapisany = ctx.dane.pisma?.teksty?.[String(id)] ?? '';
+    const zlozone = zlozPismo(id, ctx.okres, wersja, indeks, problemy);
+    const tekst = zapisany || zlozone.tekst;
+    out.push({
+      idRof: id, nazwa, tekst, znakow: tekst.length, wyslane: ctx.dane.pisma?.wyslane?.[String(id)],
+      problemy: problemy.map((p) => p.rodzaj), doUzupelnienia: !zapisany && zlozone.doUzupelnienia,
+      otwarcie: zlozone.otwarcie, uzasadnienie: zlozone.uzasadnienie, zakonczenie: zlozone.zakonczenie,
+    });
+  });
   return out;
 }
 
