@@ -31,13 +31,15 @@ export async function eksportujKontrole(w: WynikKontroli): Promise<ArrayBuffer> 
 
   // --- Licznik
   const l = arkusz(wb, 'Licznik norm', [{ header: 'Norma', width: 30 }, { header: 'Cel', width: 8 }, { header: 'Wykonano', width: 11 }, { header: 'Brakuje', width: 10 }]);
-  const normy = w.normy.filter((n) => n.cel > 0);
+  const normy = w.normy.filter((n) => n.cel > 0 && n.norma.id !== 'pisma');
   normy.forEach((n, i) => {
     const r = i + 2;
     l.addRow([n.norma.nazwa, n.cel, n.wykonano, { formula: `MAX(0,B${r}-C${r})`, result: n.brakuje }]);
   });
-  const k = normy.length + 1;
-  const sB = normy.reduce((x, n) => x + n.cel, 0), sC = normy.reduce((x, n) => x + Math.min(n.cel, n.wykonano), 0), sD = normy.reduce((x, n) => x + n.brakuje, 0);
+  const pismaW = w.pisma.filter((p) => p.wyslane).length;
+  l.addRow(['Pisma o zabezpieczenia (3 pisma = 1 w sumie)', 1, pismaW >= 3 ? 1 : 0, pismaW >= 3 ? 0 : 1]);
+  const k = normy.length + 2;
+  const sB = w.podsumowanie.normyCel, sC = w.podsumowanie.normyWykonane, sD = Math.max(0, sB - sC);
   const suma = l.addRow(['RAZEM', { formula: `SUM(B2:B${k})`, result: sB }, { formula: `SUMPRODUCT((C2:C${k}>B2:B${k})*B2:B${k}+(C2:C${k}<=B2:B${k})*C2:C${k})`, result: sC }, { formula: `SUM(D2:D${k})`, result: sD }]);
   suma.font = { bold: true };
   l.addRow([]);
@@ -49,6 +51,8 @@ export async function eksportujKontrole(w: WynikKontroli): Promise<ArrayBuffer> 
   l.addRow(['Konwoje nieodrobione', w.konwoje.saldo]);
   l.addRow(['Pokrycie obiektów (pełne)', `${w.pokrycie.filter((p) => p.brakuje === 0).length}/${w.pokrycie.length}`]);
   for (const g of w.minGodzin) l.addRow([`Min. godzin: ${g.nazwa}`, g.min, g.jest, g.brakuje]);
+  l.addRow(['Pisma wysłane', `${w.pisma.filter((p) => p.wyslane).length}/3`]);
+  l.addRow(['Kopia do szefa', w.kopiaSzefa.termin, w.kopiaSzefa.data ? 'wysłana' : w.kopiaSzefa.poTerminie ? 'po terminie' : 'brak', w.kopiaSzefa.data ?? '']);
 
   // --- Kontrole (wszystkie wpisy)
   const kk = arkusz(wb, 'Kontrole', [{ header: 'Data rozliczenia', width: 15 }, { header: 'Od', width: 7 }, { header: 'Do', width: 7 }, { header: 'Rodzaj', width: 26 }, { header: 'Obiekt', width: 36 }, { header: 'Źródło', width: 9 }, { header: 'Status', width: 12 }, { header: 'Uwagi', width: 60 }]);

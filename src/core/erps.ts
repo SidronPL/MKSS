@@ -23,9 +23,22 @@ export interface ErpsTrzezwosc {
   odpowiedz: string;
 }
 
+/** Wiersz arkusza ankiet. Pola opcjonalne przy starych zapisach. */
+export interface ErpsAnkieta {
+  obiekt: string;
+  typ: string;
+  inspektor?: string;
+  data: string;
+  od: string;
+  pytanie: string;
+  odpowiedz: string;
+  uwagi?: string;
+}
+
 export interface ParsedErps {
   wiersze: ErpsWiersz[];
   trzezwosc: ErpsTrzezwosc[];
+  ankiety: ErpsAnkieta[];
   inspektorzy: string[];
   okresy: string[];
   bledy: { wiersz: number; opis: string }[];
@@ -111,6 +124,7 @@ export function czytajErps(buf: ArrayBuffer): ParsedErps {
   const bledy: ParsedErps['bledy'] = [];
   let wiersze: ErpsWiersz[] | undefined;
   const trzezwosc: ErpsTrzezwosc[] = [];
+  const ankiety: ErpsAnkieta[] = [];
 
   for (const n of wb.SheetNames) {
     const rows = wierszeArkusza(wb.Sheets[n]);
@@ -140,21 +154,26 @@ export function czytajErps(buf: ArrayBuffer): ParsedErps {
     }
     const ank = mapuj(nag, { obiekt: 'Obiekt', typ: 'Typ kontroli', data: 'Data', od: 'Rozpoczęcie', pytanie: 'Pytanie', odp: 'Odpowiedź (TAK/NIE)' });
     if (ank) {
+      const uwagiIdx = nag.map((h) => klucz(String(h ?? ''))).indexOf(klucz('Uwagi'));
+      const inspIdx = nag.map((h) => klucz(String(h ?? ''))).indexOf(klucz('Inspektor'));
       // typ, data i godzina są wpisane tylko w pierwszym wierszu ankiety: przenosimy je w dół w ramach tego samego obiektu
-      let typ = '', data = '', od = '', ob = '';
+      let typ = '', data = '', od = '', ob = '', insp = '';
       for (const r of rows.slice(1)) {
         const obiekt = String(r[ank.obiekt] ?? '').trim();
-        if (r[ank.typ]) { typ = String(r[ank.typ]).trim(); data = dataTekst(r[ank.data]) ?? ''; od = godzinaTekst(r[ank.od]) ?? ''; ob = obiekt; }
+        if (r[ank.typ]) { typ = String(r[ank.typ]).trim(); data = dataTekst(r[ank.data]) ?? ''; od = godzinaTekst(r[ank.od]) ?? ''; ob = obiekt; insp = inspIdx >= 0 ? String(r[inspIdx] ?? '').trim() : ''; }
         else if (obiekt !== ob) continue; // nowa grupa bez nagłówka: nie zgadujemy
-        const pytanie = String(r[ank.pytanie] ?? '');
-        if (data && TRZEZWOSC.test(pytanie)) trzezwosc.push({ obiekt, typ, data, od, pytanie: pytanie.split('\n')[0].trim(), odpowiedz: String(r[ank.odp] ?? '').trim() });
+        const pytanie = String(r[ank.pytanie] ?? '').split('\n')[0].trim();
+        const odpowiedz = String(r[ank.odp] ?? '').trim();
+        const uwagi = uwagiIdx >= 0 ? String(r[uwagiIdx] ?? '').trim() : '';
+        if (data && pytanie) ankiety.push({ obiekt: obiekt || ob, typ, inspektor: insp || undefined, data, od, pytanie, odpowiedz, uwagi: uwagi || undefined });
+        if (data && TRZEZWOSC.test(pytanie)) trzezwosc.push({ obiekt, typ, data, od, pytanie, odpowiedz });
       }
     }
   }
   if (!wiersze) throw new BladErps('To nie jest raport ERPS: brak arkusza z kolumnami Obiekt / Typ kontroli / Data / Wejście na obiekt / Wyjście z obiektu.');
   const inspektorzy = [...new Set(wiersze.map((w) => w.inspektor).filter(Boolean))];
-  const okresy = [...new Set(wiersze.map((w) => w.data.slice(0, 7)))].sort();
-  return { wiersze, trzezwosc, inspektorzy, okresy, bledy };
+  const okresy = [...new Set([...wiersze.map((w) => w.data.slice(0, 7)), ...ankiety.map((a) => a.data.slice(0, 7))])].sort();
+  return { wiersze, trzezwosc, ankiety, inspektorzy, okresy, bledy };
 }
 
 /** Klucz deduplikacji wierszy ERPS między kolejnymi importami (np. raport za połowę i za cały miesiąc). */

@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import { DEFAULT_CONFIG, type Config } from '../src/core/types';
+import { przelicz, pusteDane, tekstLicznika, type DaneKontroli } from '../src/core/kontrole';
+import { CEL_MAX, CEL_MIN, MAX_ZNAKOW, MIN_ZNAKOW, PROG_PODOBIENSTWA, notatkiMiesiaca, pismaMiesiaca, podobienstwo, terminKopii } from '../src/core/generator';
+
+const cfg: Config = {
+  ...DEFAULT_CONFIG,
+  obiekty: [
+    { idRof: 1, status: 'staly', nazwaRof: 'ALFA LOGISTYKA WARSZAWA ul.TESTOWA 5', nazwaNotion: 'ALFA', kontroleMiesieczne: true },
+    { idRof: 2, status: 'staly', nazwaRof: 'BETA SERWIS WARSZAWA ul.PRÓBNA 1', nazwaNotion: 'BETA', kontroleMiesieczne: true },
+    { idRof: 3, status: 'staly', nazwaRof: 'GAMMA WARSZAWA ul.ZIELONA 2', nazwaNotion: 'GAMMA', kontroleMiesieczne: true },
+    { idRof: 4, status: 'staly', nazwaRof: 'DELTA WARSZAWA ul.PRÓBNA 8', nazwaNotion: 'DELTA', kontroleMiesieczne: true },
+    { idRof: 5, status: 'staly', nazwaRof: 'EPSILON WARSZAWA ul.PRÓBNA 9', nazwaNotion: 'EPSILON', kontroleMiesieczne: true },
+    { idRof: 6, status: 'staly', nazwaRof: 'ZETA WARSZAWA ul.PRÓBNA 10', nazwaNotion: 'ZETA', kontroleMiesieczne: true },
+  ],
+};
+
+const ctx = (dane: DaneKontroli, poprzednie: DaneKontroli[] = []) => ({ cfg, okres: dane.okres, dane, poprzednie });
+
+describe('notatki ze spotkań', () => {
+  it('zakres 350-560, zwykle 400-480, i stałe ziarno', () => {
+    expect([MIN_ZNAKOW, MAX_ZNAKOW, CEL_MIN, CEL_MAX]).toEqual([350, 560, 400, 480]);
+    const a = notatkiMiesiaca(ctx(pusteDane('2026-12')));
+    const b = notatkiMiesiaca(ctx(pusteDane('2026-12')));
+    expect(a.map((n) => n.tekst)).toEqual(b.map((n) => n.tekst));
+    const dlugosci = a.map((n) => n.tekst.length);
+    for (const n of a) {
+      expect(n.zrodlo).toBe('propozycja');
+      expect(n.tekst.length).toBeGreaterThanOrEqual(MIN_ZNAKOW);
+      expect(n.tekst.length).toBeLessThanOrEqual(MAX_ZNAKOW);
+    }
+    expect(dlugosci.every((d) => d >= CEL_MIN && d <= CEL_MAX), dlugosci.join(',')).toBe(true);
+  });
+
+  it('inna wersja zmienia tekst, a notatki obiektów i miesięcy są poniżej progu', () => {
+    const dane = pusteDane('2026-12');
+    const pierwsza = notatkiMiesiaca(ctx(dane));
+    const druga = notatkiMiesiaca(ctx({ ...dane, notatkiGen: { '1': { wersja: 1 } } }));
+    expect(druga[0].tekst).not.toBe(pierwsza[0].tekst);
+    for (let i = 0; i < pierwsza.length; i++) {
+      for (let j = i + 1; j < pierwsza.length; j++) expect(podobienstwo(pierwsza[i].tekst, pierwsza[j].tekst)).toBeLessThan(PROG_PODOBIENSTWA);
+    }
+    const poprzedni = { ...pusteDane('2026-11'), notatkiGen: Object.fromEntries(pierwsza.map((n) => [String(n.idRof), { tekst: n.tekst }])) };
+    const nastepny = notatkiMiesiaca(ctx(pusteDane('2027-01'), [poprzedni]));
+    for (const n of nastepny) for (const s of pierwsza) expect(podobienstwo(n.tekst, s.tekst)).toBeLessThan(PROG_PODOBIENSTWA);
+  });
+
+  it('notatka z ERPS zastępuje propozycję', () => {
+    const dane: DaneKontroli = {
+      ...pusteDane('2026-12'),
+      ankiety: [{ obiekt: 'ALFA LOGISTYKA WARSZAWA ul.TESTOWA 5', typ: 'Spotkanie z klientem', data: '2026-12-08', od: '10:00', pytanie: 'Wprowadź krótkie podsumowanie/notkę po spotkaniu !', odpowiedz: 'TAK', uwagi: 'Krótka notatka z obchodu i ustaleń na grudzień.' }],
+    };
+    const n = notatkiMiesiaca(ctx(dane)).find((x) => x.idRof === 1)!;
+    expect(n).toMatchObject({ zrodlo: 'erps', data: '2026-12-08', tekst: 'Krótka notatka z obchodu i ustaleń na grudzień.' });
+    expect(n.znakow).toBeLessThan(MIN_ZNAKOW);
+  });
+
+  it('edycja poniżej 350 znaków zostaje zapisana do ostrzeżenia w widoku', () => {
+    const dane = { ...pusteDane('2026-12'), notatkiGen: { '1': { tekst: 'Za krótka notatka po edycji.' } } };
+    const n = notatkiMiesiaca(ctx(dane)).find((x) => x.idRof === 1)!;
+    expect(n.zrodlo).toBe('edycja');
+    expect(n.znakow).toBeLessThan(MIN_ZNAKOW);
+  });
+});
+
+describe('pisma o zabezpieczenia', () => {
+  it('wybiera 3 różne obiekty z uwagami i omija ostatnie 3 miesiące', () => {
+    const ank = (obiekt: string, pytanie: string) => ({ obiekt, typ: 'Kontrola', data: '2026-11-04', od: '09:00', pytanie, odpowiedz: 'NIE', uwagi: 'usterka' });
+    const dane: DaneKontroli = {
+      ...pusteDane('2026-12'),
+      ankiety: [
+        ank('ALFA LOGISTYKA WARSZAWA ul.TESTOWA 5', 'Czy monitoring CCTV działa?'),
+        ank('BETA SERWIS WARSZAWA ul.PRÓBNA 1', 'Czy ogrodzenie jest kompletne?'),
+        ank('GAMMA WARSZAWA ul.ZIELONA 2', 'Czy oświetlenie jest sprawne?'),
+        ank('DELTA WARSZAWA ul.PRÓBNA 8', 'Czy porządek jest zachowany?'),
+        ank('EPSILON WARSZAWA ul.PRÓBNA 9', 'Czy monitoring CCTV działa?'),
+        ank('ZETA WARSZAWA ul.PRÓBNA 10', 'Czy ogrodzenie jest kompletne?'),
+      ],
+    };
+    const poprzednie = [
+      { ...pusteDane('2026-11'), pisma: { idRof: [1, 2, 3] } },
+      { ...pusteDane('2026-10'), pisma: { idRof: [1] } },
+      { ...pusteDane('2026-09'), pisma: { idRof: [2] } },
+    ];
+    const pisma = pismaMiesiaca(ctx(dane, poprzednie));
+    expect(pisma).toHaveLength(3);
+    expect(new Set(pisma.map((p) => p.idRof)).size).toBe(3);
+    expect(pisma.every((p) => ![1, 2, 3].includes(p.idRof))).toBe(true);
+    for (let i = 0; i < pisma.length; i++) for (let j = i + 1; j < pisma.length; j++) {
+      expect(podobienstwo(pisma[i].tekst, pisma[j].tekst)).toBeLessThan(PROG_PODOBIENSTWA);
+    }
+  });
+
+  it('licznik 0/3, suma 11, kopia do 20. także w lutym i na przełomie roku', () => {
+    expect(terminKopii('2026-02')).toBe('2026-02-20');
+    expect(terminKopii('2026-12')).toBe('2026-12-20');
+    expect(terminKopii('2027-01')).toBe('2027-01-20');
+    const puste = przelicz(pusteDane('2026-12'), cfg, undefined, undefined, { dzis: '2026-12-21' });
+    expect(puste.normy.find((n) => n.norma.id === 'pisma')).toMatchObject({ cel: 3, wykonano: 0 });
+    expect(puste.podsumowanie.normyCel).toBe(11);
+    expect(puste.kopiaSzefa).toMatchObject({ termin: '2026-12-20', poTerminie: true });
+    const ids = puste.pisma.map((p) => p.idRof);
+    const pelne = przelicz({ ...pusteDane('2026-12'), pisma: { idRof: ids, wyslane: Object.fromEntries(ids.map((id) => [String(id), '2026-12-18'])), kopiaSzefa: '2026-12-19' } }, cfg, undefined, undefined, { dzis: '2026-12-21' });
+    expect(pelne.normy.find((n) => n.norma.id === 'pisma')!.wykonano).toBe(3);
+    expect(pelne.podsumowanie.normyWykonane).toBe(1);
+    expect(pelne.kopiaSzefa.poTerminie).toBe(false);
+    expect(tekstLicznika(pelne)).toContain('Pisma o zabezpieczenia: 3/3');
+    const luty = przelicz(pusteDane('2026-02'), cfg, undefined, undefined, { dzis: '2026-02-20' });
+    expect(luty.kopiaSzefa).toMatchObject({ termin: '2026-02-20', poTerminie: false });
+  });
+});

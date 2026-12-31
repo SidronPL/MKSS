@@ -28,7 +28,7 @@ function plan(okres: string, dzis: string, wiersze: ErpsWiersz[] = [], extra: Pa
 describe('plan tras', () => {
   it('początek miesiąca: mała zaległość, wizyty rozłożone, suma norm bez zmian', () => {
     const p = plan('2026-12', '2026-12-01');
-    expect(przelicz(pusteDane('2026-12'), cfg).podsumowanie.normyCel).toBe(10);
+    expect(przelicz(pusteDane('2026-12'), cfg).podsumowanie.normyCel).toBe(11);
     expect(p.wizytZostalo).toBe(12); // 3 aktywne × 4
     expect(p.dni.length).toBeGreaterThan(0);
     expect(p.srednioDziennie).toBeGreaterThan(0);

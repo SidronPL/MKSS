@@ -179,8 +179,9 @@ export function celeMiesiaca(cfg: Config, wsp: number, tryb: Zaokraglenie, odpus
     return { ...g, baza, dokladnie: baza * wsp, cel: baza - limit, limit, wybrano: limit - pozostalo, doWyboru: pozostalo };
   });
   normy.sort((a, b) => ids.indexOf(a.id) - ids.indexOf(b.id));
-  const bazaSuma = grupy.reduce((s, g) => s + g.baza, 0);
-  const celSuma = grupy.reduce((s, g) => s + g.cel, 0);
+  const wklad = (id: string, n: number) => (id === 'pisma' ? (n > 0 ? 1 : 0) : n);
+  const bazaSuma = grupy.reduce((s, g) => s + wklad(g.id, g.baza), 0);
+  const celSuma = grupy.reduce((s, g) => s + wklad(g.id, g.cel), 0);
   const wybrano = grupy.reduce((s, g) => s + g.wybrano, 0);
   const redukcja = bazaSuma - celSuma;
   return { wsp, tryb, normy, grupy, bazaSuma, dokladnieSuma: bazaSuma * wsp, celSuma, redukcja, wybrano, doWyboru: redukcja - wybrano, korekta: celSuma !== bazaSuma };
@@ -188,7 +189,7 @@ export function celeMiesiaca(cfg: Config, wsp: number, tryb: Zaokraglenie, odpus
 
 /** Cele do przeliczenia licznika (NormaId → cel) – tylko normy z bazą > 0. */
 export function mapaCelow(c: CeleMiesiaca): Partial<Record<NormaId, number>> {
-  return Object.fromEntries(c.normy.map((n) => [n.id, n.cel]));
+  return Object.fromEntries(c.normy.map((n) => [n.id, n.id === 'pisma' && n.cel > 0 ? n.baza : n.cel]));
 }
 
 /**
