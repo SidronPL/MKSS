@@ -136,11 +136,17 @@ export function FormularzObiektu({ idRof, cfg, karta, trasy, gotowe, anuluj }: {
         <datalist id="trasy">{trasy.map((t) => <option value={t} />)}</datalist>
       </label>
       <label>Status
-        <select value={c.status ?? ''} onChange={(e) => uc({ status: (tekst(e) || undefined) as StatusObiektu | undefined })}>
+        <select value={c.status ?? ''} onChange={(e) => uc({ status: (tekst(e) || undefined) as StatusObiektu | undefined, doKiedy: tekst(e) === 'sporadyczny' ? c.doKiedy : undefined })}>
           <option value="">– nieprzypisany –</option>
           {(['staly', 'sporadyczny', 'niedziele', 'nie_moj', 'nieaktywny'] as StatusObiektu[]).map((s) => <option value={s}>{ETYKIETY_STATUSU[s]}</option>)}
         </select>
       </label>
+      {c.status === 'sporadyczny' && (
+        <label>Tymczasowy do kiedy (opcjonalnie)
+          <input type="date" value={c.doKiedy ?? ''} onInput={(e) => uc({ doKiedy: tekst(e) || undefined })} />
+        </label>
+      )}
+      {c.status === 'sporadyczny' && <p class="drobny">Do tej daty obiekt jest sporadyczny: wizyty zostają w historii i czasie pracy, bez planu, pokrycia, notatek i pism. Po dacie zachowuje się jak nieaktywny. Pusta data = sporadyczny bez końca.</p>}
       <label class="wybor"><input type="checkbox" checked={!!c.kontroleMiesieczne} onChange={() => uc({ kontroleMiesieczne: !c.kontroleMiesieczne })} /> Kontrola obiektu (arkusz miesięczny)</label>
       {c.kontroleMiesieczne && (
         <label>Cykl kontroli

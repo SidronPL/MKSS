@@ -58,6 +58,8 @@ export interface ObiektConfig {
   idRof: number;
   nazwaKrotka?: string; // jak w wykazach, bez miasta i ulicy
   status?: StatusObiektu;
+  /** Opcjonalna data końca zlecenia tymczasowego (RRRR-MM-DD). Przy statusie sporadyczny: do tej daty jak sporadyczny, potem jak nieaktywny. */
+  doKiedy?: string;
   trasa?: string;
   notionUrl?: string;
   nadrzednyIdRof?: number; // ręczny wybór dla niejednoznacznych harmonogramów łączonych

@@ -3,6 +3,8 @@ import type { Config } from './types';
 import type { ErpsWiersz } from './erps';
 import { celPokrycia, datyWizytPokrycia, type DaneKontroli, type WynikKontroli } from './kontrole';
 import { czyRoboczy, dniMiesiaca, nieobecnoscDnia, type Nieobecnosc } from './nieobecnosci';
+import { czyStalyAktywny } from './obiekty';
+import type { RofRow } from './types';
 
 export interface ObiektPlanu {
   idRof: number;
@@ -44,7 +46,7 @@ function nazwa(o: Config['obiekty'][number]): string {
   return o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof);
 }
 
-export function planTras(w: WynikKontroli, cfg: Config, dane: DaneKontroli, nieobecnosci: Nieobecnosc[], dzis: string, wiersze: ErpsWiersz[] = dane.wiersze): PlanTras {
+export function planTras(w: WynikKontroli, cfg: Config, dane: DaneKontroli, nieobecnosci: Nieobecnosc[], dzis: string, wiersze: ErpsWiersz[] = dane.wiersze, rof?: RofRow[], rofPoprzedni?: RofRow[]): PlanTras {
   const dniM = dniMiesiaca(w.okres);
   const nDni = dniM.length;
   const start = dzis < `${w.okres}-01` ? `${w.okres}-01` : dzis > dniM[nDni - 1] ? dniM[nDni - 1] : dzis;
@@ -60,7 +62,7 @@ export function planTras(w: WynikKontroli, cfg: Config, dane: DaneKontroli, nieo
   const pokrycie = new Map(w.pokrycie.map((p) => [p.idRof, p]));
 
   const obiekty = cfg.obiekty
-    .filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj' && !pominOb.has(o.idRof))
+    .filter((o) => czyStalyAktywny(o, { dzis, rof, rofPoprzedni }) && !pominOb.has(o.idRof))
     .map((o, idx) => {
       const p = pokrycie.get(o.idRof);
       const wiz = daty.get(o.idRof) ?? [];

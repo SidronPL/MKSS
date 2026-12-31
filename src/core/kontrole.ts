@@ -6,6 +6,7 @@ import { naMinuty, type ErpsAnkieta, type ErpsTrzezwosc, type ErpsWiersz } from 
 import { bezOgonkow, klucz } from './text';
 import { DK } from './etykiety';
 import { notatkiMiesiaca, pismaMiesiaca, terminKopii } from './generator';
+import { czyObslugiwany, czyStalyAktywny } from './obiekty';
 
 // ======================= słowniki =======================
 
@@ -478,6 +479,7 @@ export interface OpcjePrzeliczenia {
   dzis?: string; // RRRR-MM-DD do oznaczenia „po terminie”
   poprzednie?: DaneKontroli[];
   rofWiersze?: import('./types').RofRow[];
+  rofPoprzedni?: import('./types').RofRow[];
   karty?: import('./types').NotionObiekt[];
   /** false = nie generuj notatek i pism (ekran główny). Brak = generuj, jak dotychczas. */
   generator?: boolean;
@@ -739,7 +741,9 @@ export function przelicz(daneWe: DaneKontroli, cfg: Config, poprzedni?: DaneKont
   });
 
   // --- checklista obiektów
-  const obiekty = checklista(dane, cfg, poprzedni, przyp, opcje.odpuszczeniaNaObiekt ?? 0);
+  const dzisWstep = opcje.dzis ?? dzisiajLokalnie();
+  const stalosc = { dzis: dzisWstep, rof: opcje.rofWiersze, rofPoprzedni: opcje.rofPoprzedni };
+  const obiekty = checklista(dane, cfg, poprzedni, przyp, opcje.odpuszczeniaNaObiekt ?? 0, stalosc);
 
   // --- nieprzypisane nazwy obiektów
   const istotneTypy = new Set([...Object.keys(TYP_NORMY), ...POZYCJE.filter((p) => p.erps).map((p) => p.erps!)]);
@@ -764,13 +768,13 @@ export function przelicz(daneWe: DaneKontroli, cfg: Config, poprzedni?: DaneKont
   const czas = czasPracy(dane.wiersze);
   const pozycjeRazem = obiekty.reduce((s, o) => s + o.pozycje.filter((p) => p.stan !== 'nie_dotyczy').length, 0);
   const pozycjeBrak = obiekty.reduce((s, o) => s + o.brakuje, 0);
-  const dzis = opcje.dzis ?? dzisiajLokalnie();
+  const dzis = dzisWstep;
   const wyplaty = stanWyplat(dane, cfg, dzis);
   const rof = wyplaty.tury;
   const konwoje = stanKonwojow(opcje.konwoje ?? [], dane.okres);
-  const pokrycie = pokrycieObiektow(wierszeNorm, cfg, dane.okres, przyp);
-  const minGodzin = stanMinGodzin(wierszeNorm, cfg, dane.okres, przyp);
-  const ctxGen = { cfg, okres: dane.okres, dane, poprzednie: opcje.poprzednie ?? (poprzedni ? [poprzedni] : []), rof: opcje.rofWiersze, karty: opcje.karty };
+  const pokrycie = pokrycieObiektow(wierszeNorm, cfg, dane.okres, przyp, stalosc);
+  const minGodzin = stanMinGodzin(wierszeNorm, cfg, dane.okres, przyp, stalosc);
+  const ctxGen = { cfg, okres: dane.okres, dane, poprzednie: opcje.poprzednie ?? (poprzedni ? [poprzedni] : []), rof: opcje.rofWiersze, rofPoprzedni: opcje.rofPoprzedni, dzis, karty: opcje.karty };
   const notatkiSpotkan = opcje.generator === false ? [] : notatkiMiesiaca(ctxGen);
   const pisma = pismaMiesiaca(ctxGen);
   const wyslane = pisma.filter((p) => p.wyslane).length;
@@ -796,14 +800,14 @@ export function dzisiajLokalnie(d = new Date()): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-export function obiektyWyplat(cfg: Config): { idRof: number; nazwa: string }[] {
+export function obiektyWyplat(cfg: Config, dzis?: string): { idRof: number; nazwa: string }[] {
   return cfg.obiekty
-    .filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj')
+    .filter((o) => czyObslugiwany(o, dzis))
     .map((o) => ({ idRof: o.idRof, nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) }));
 }
 
 function stanWyplat(dane: DaneKontroli, cfg: Config, dzis: string): StanWyplat {
-  const lista = obiektyWyplat(cfg);
+  const lista = obiektyWyplat(cfg, dzis);
   const termin15 = `${dane.okres}-15`;
   const terminKon = ostatniDzienMiesiaca(dane.okres);
   const tura = (id: TuraWyplat, nazwa: string, termin: string): StanRof => {
@@ -898,8 +902,8 @@ function stanKonwojow(lista: Konwoj[], okres: string): StanKonwojow {
   return { saldo, wpisy: [...wpisy].sort((a, b) => a.data.localeCompare(b.data) || a.id.localeCompare(b.id)) };
 }
 
-function wlasneAktywne(cfg: Config): ObiektConfig[] {
-  return cfg.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj' && o.status !== 'sporadyczny' && o.status !== 'niedziele');
+function wlasneAktywne(cfg: Config, stalosc: { dzis?: string; rof?: import('./types').RofRow[]; rofPoprzedni?: import('./types').RofRow[] } = {}): ObiektConfig[] {
+  return cfg.obiekty.filter((o) => czyStalyAktywny(o, stalosc));
 }
 
 /** Daty wizyt pokrycia: ta sama doba i przerwa do ok. 4 h to jedna wizyta. */
@@ -927,7 +931,7 @@ export function datyWizytPokrycia(wiersze: ErpsWiersz[], cfg: Config, okres: str
   return out;
 }
 
-function pokrycieObiektow(wiersze: ErpsWiersz[], cfg: Config, okres: string, przyp: (n: string) => Przypisanie): PokrycieObiektu[] {
+function pokrycieObiektow(wiersze: ErpsWiersz[], cfg: Config, okres: string, przyp: (n: string) => Przypisanie, stalosc: { dzis?: string; rof?: import('./types').RofRow[]; rofPoprzedni?: import('./types').RofRow[] } = {}): PokrycieObiektu[] {
   const cel = celPokrycia(cfg);
   const dni = new Map<number, Map<string, [number, number][]>>();
   for (const w of wiersze) {
@@ -943,7 +947,7 @@ function pokrycieObiektow(wiersze: ErpsWiersz[], cfg: Config, okres: string, prz
     const przes = data === w.data ? przed : [przed[0] + 1440, przed[1] + 1440] as [number, number];
     m.get(data)!.push(przes);
   }
-  return wlasneAktywne(cfg).map((o) => {
+  return wlasneAktywne(cfg, stalosc).map((o) => {
     let jest = 0;
     for (const p of dni.get(o.idRof)?.values() ?? []) jest += scalPrzerwa(p, PRZERWA_POKRYCIA);
     return { idRof: o.idRof, nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof), jest, cel, brakuje: Math.max(0, cel - jest) };
@@ -961,7 +965,7 @@ function scalPrzerwa(p: [number, number][], luka: number): number {
   return n;
 }
 
-function stanMinGodzin(wiersze: ErpsWiersz[], cfg: Config, okres: string, przyp: (n: string) => Przypisanie): StanMinGodzin[] {
+function stanMinGodzin(wiersze: ErpsWiersz[], cfg: Config, okres: string, przyp: (n: string) => Przypisanie, stalosc: { dzis?: string; rof?: import('./types').RofRow[]; rofPoprzedni?: import('./types').RofRow[] } = {}): StanMinGodzin[] {
   const minuty = new Map<number, [number, number][]>();
   const daty = new Map<string, [number, number][]>();
   for (const w of wiersze) {
@@ -980,7 +984,7 @@ function stanMinGodzin(wiersze: ErpsWiersz[], cfg: Config, okres: string, przyp:
     if (!minuty.has(id)) minuty.set(id, []);
     minuty.get(id)!.push(...p);
   }
-  return cfg.obiekty.filter((o) => typeof o.minGodzin === 'number' && o.minGodzin > 0 && o.status !== 'nieaktywny' && o.status !== 'nie_moj').map((o) => {
+  return cfg.obiekty.filter((o) => typeof o.minGodzin === 'number' && o.minGodzin > 0 && czyStalyAktywny(o, stalosc)).map((o) => {
     const p = minuty.get(o.idRof) ?? [];
     const min = p.length ? scalMinuty(p) : 0;
     const jest = Math.round((min / 60) * 100) / 100;
@@ -999,7 +1003,7 @@ function scalMinuty(p: [number, number][]): number {
   return s.reduce((a, [x, y]) => a + (y - x), 0);
 }
 
-function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | undefined, przyp: (n: string) => Przypisanie, odpuszczenia = 0): ObiektKontroli[] {
+function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | undefined, przyp: (n: string) => Przypisanie, odpuszczenia = 0, stalosc: { dzis?: string; rof?: import('./types').RofRow[]; rofPoprzedni?: import('./types').RofRow[] } = {}): ObiektKontroli[] {
   const zErps = (d: DaneKontroli | undefined) => {
     const m = new Map<string, Set<string>>(); // `${idRof}:${pozycja}` → daty
     const wizyty = new Map<number, string>();
@@ -1021,7 +1025,7 @@ function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | u
   const wczesniej = zErps(poprzedni);
 
   return cfg.obiekty
-    .filter((o) => o.kontroleMiesieczne && o.status !== 'nieaktywny' && o.status !== 'sporadyczny' && o.status !== 'niedziele')
+    .filter((o) => o.kontroleMiesieczne && czyStalyAktywny(o, stalosc))
     .map((o) => {
       const cykl = o.cykl ?? 'miesieczny';
       const pozycje: PozycjaObiektu[] = POZYCJE.map(({ id }) => {

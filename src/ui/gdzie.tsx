@@ -14,6 +14,7 @@ import {
 import { RODZAJ, czyAlertowa, czyOtwarta, czyPoTerminie, sortujSprawy, type Sprawa } from '../core/sprawy';
 import { czyOtwartaLog, poTerminie, type Magazyn } from '../core/magazyn';
 import { powiazane } from '../core/powiazania';
+import { PrzyciskTymczasowy } from './tymczasowy';
 
 const dm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 const DNI_KR = ['nd', 'pn', 'wt', 'śr', 'cz', 'pt', 'sb'];
@@ -52,7 +53,7 @@ function KartaTempa({ m }: { m: MiesiacKontroli }) {
   );
 }
 
-function PlanTrasKarty({ m, plan, pomin, komunikat, otworzPanel }: { m: MiesiacKontroli; plan: ReturnType<typeof planTras>; pomin: (z: { dni?: string[]; obiekty?: number[] }) => Promise<void>; komunikat: (t: string) => void; otworzPanel: (id: number) => void }) {
+function PlanTrasKarty({ m, plan, pomin, komunikat, otworzPanel, odswiez }: { m: MiesiacKontroli; plan: ReturnType<typeof planTras>; pomin: (z: { dni?: string[]; obiekty?: number[] }) => Promise<void>; komunikat: (t: string) => void; otworzPanel: (id: number) => void; odswiez: () => void }) {
   const pominieteDni = m.dane.planPominiecia?.dni ?? [];
   const pominieteOb = m.dane.planPominiecia?.obiekty ?? [];
   const kopiuj = async (data?: string) => {
@@ -93,7 +94,10 @@ function PlanTrasKarty({ m, plan, pomin, komunikat, otworzPanel }: { m: MiesiacK
                     <div><b>{o.nazwa}</b></div>
                     <div class="drobny">{o.powod}</div>
                   </div>
-                  <button class="przycisk maly" style={{ marginTop: 0 }} onClick={() => pomin({ obiekty: [...pominieteOb, o.idRof] })}>Pomiń</button>
+                  <span class="rzad" style={{ margin: 0 }}>
+                    <button class="przycisk maly" style={{ marginTop: 0 }} onClick={() => pomin({ obiekty: [...pominieteOb, o.idRof] })}>Pomiń</button>
+                    {m.config.obiekty.find((x) => x.idRof === o.idRof) && <PrzyciskTymczasowy cfg={m.config.obiekty.find((x) => x.idRof === o.idRof)!} odswiez={odswiez} komunikat={komunikat} />}
+                  </span>
                 </div>
               ))}
             </div>
@@ -112,13 +116,13 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel, o
   const [tryb, setTryb] = useState<'ranking' | 'trasy'>('ranking');
   const [wszystkie, setWszystkie] = useState(false);
   const dzis = dzisiaj();
-  const plan = planTras(m.wynik, m.config, m.dane, m.nieobecnosci, dzis);
+  const plan = planTras(m.wynik, m.config, m.dane, m.nieobecnosci, dzis, m.dane.wiersze, m.rofWiersze, m.rofPoprzedni);
   const pomin = async (zmiana: { dni?: string[]; obiekty?: number[] }) => {
     const obecne = m.dane.planPominiecia ?? {};
     await stan.zapiszKontrole({ ...m.dane, planPominiecia: { dni: zmiana.dni ?? obecne.dni, obiekty: zmiana.obiekty ?? obecne.obiekty } });
     odswiez();
   };
-  if (!m.wynik.obiekty.length && !m.wynik.pokrycie.length) return <div class="karta">Brak obiektów z arkuszem miesięcznym. Zaimportuj konfiguracja_start.json.</div>;
+  if (!m.config.obiekty.length) return <div class="karta">Brak obiektów. Zaimportuj konfiguracja_start.json.</div>;
 
   const stat = statystykaMiesiaca(m.dane, m.config, { wynik: m.wynik });
   const lista = rekomendacje({ wynik: m.wynik, stat, cfg: m.config, sprawy, magazyn: mag, dzis });
@@ -131,7 +135,7 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel, o
 
   return (
     <>
-      <PlanTrasKarty m={m} plan={plan} pomin={pomin} komunikat={komunikat} otworzPanel={otworzPanel} />
+      <PlanTrasKarty m={m} plan={plan} pomin={pomin} komunikat={komunikat} otworzPanel={otworzPanel} odswiez={odswiez} />
       <OknoBrakow m={m} sprawy={sprawy} mag={mag} otworzPanel={otworzPanel} odswiez={odswiez} komunikat={komunikat} />
       {dzisWolne && (
         <div class="karta ostrzezenie">
