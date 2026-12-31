@@ -14,6 +14,7 @@ import { rozbieznosciNotion } from '../core/notion';
 import * as db from './db';
 import * as XLSX from 'xlsx';
 import { czyErps, czytajErps, kluczWiersza } from '../core/erps';
+import { klucz } from '../core/text';
 import { przelicz as przeliczKontrole, pusteDane, czyTypNormy, WERSJA_NORM, type DaneKontroli, type Konwoj, type NotatkaObiektu, type WpisReczny, type WynikKontroli, type ZnacznikMies } from '../core/kontrole';
 import { celeMiesiaca, celeObiektow, mapaCelow, obecnosc, type CeleMiesiaca, type CeleObiektow, type Nieobecnosc, type Obecnosc } from '../core/nieobecnosci';
 
@@ -247,7 +248,7 @@ export async function importujPlik(f: File, opcje: { nadpisz?: boolean; okresLis
   }
   const hash = await sha256(buf);
   // raport ERPS (rozpoznanie po nagłówkach, nie po nazwie pliku)
-  if (/\.xlsx$/i.test(nazwa) && czyErps(XLSX.read(buf, { type: 'array', sheetRows: 2 }))) return importujErps(buf, nazwa, hash);
+  if (/\.xlsx?$/i.test(nazwa) && czyErps(XLSX.read(buf, { type: 'array', sheetRows: 2 }))) return importujErps(buf, nazwa, hash);
   // eksport ROF
   const p = czytajRof(buf);
   const okres = p.okresy[0] ?? okresZDaty(p.rows[0]?.dataHarm ?? '');
@@ -364,11 +365,14 @@ async function importujErps(buf: ArrayBuffer, nazwa: string, hash: string): Prom
     if (d.importy.some((i) => i.hash === hash)) continue;
     const znane = new Set(d.wiersze.map(kluczWiersza));
     const wiersze = p.wiersze.filter((w) => w.data.startsWith(okres));
+    const cfgImp = await wczytajConfig();
     for (const w of wiersze) {
-      const k = kluczWiersza(w);
+      const alias = cfgImp.aliasyLokalizacji?.[klucz(w.obiekt)] ?? cfgImp.aliasyLokalizacji?.[w.obiekt.trim().toLowerCase()];
+      const w2 = alias === 'biuro' ? { ...w, typ: w.typ.trim() || 'Praca w biurze' } : alias === 'prywatny' ? { ...w, typ: w.typ.trim() || 'Czas prywatny' } : w;
+      const k = kluczWiersza(w2);
       if (znane.has(k)) continue;
       znane.add(k);
-      d.wiersze.push(w);
+      d.wiersze.push(w2);
       nowych++;
     }
     const znaneT = new Set(d.trzezwosc.map((t) => `${t.obiekt}|${t.data}|${t.od}|${t.pytanie}`));
@@ -408,6 +412,10 @@ export async function wczytajNieobecnosci(): Promise<Nieobecnosc[]> {
 
 export async function zapiszNieobecnosci(l: Nieobecnosc[]): Promise<void> {
   await db.zapisz('nieobecnosci', [...l].sort((a, b) => a.od.localeCompare(b.od)));
+}
+
+export async function wczytajRofOkres(okres: string): Promise<RofRow[]> {
+  return (await db.wczytaj<ImportRof>(`rof:${okres}`))?.rows ?? [];
 }
 
 export async function wczytajKonwoje(): Promise<Konwoj[]> {

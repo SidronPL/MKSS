@@ -10,6 +10,7 @@ import {
   type Magazyn as MagazynDane, type PozycjaLog, type RodzajLog, type ZamowienieMundur,
 } from '../core/magazyn';
 import { czyOtwarta, sprawyObiektu } from '../core/sprawy';
+import { WyborObiektu } from './miesiacPlus';
 import { idRofNotion } from '../core/notion';
 import type { RozmiaryOsoby } from '../core/types';
 import { nazwaCfg, useDaneNotion } from './pracownicy';
@@ -88,10 +89,7 @@ function Kolejka({ d, nazwaOb, zapisz, kopiuj }: P) {
         <Chip aktywny={zamkniete} onClick={() => setZamkniete(!zamkniete)}>Pokaż zrobione</Chip>
       </div>
       <div class="formularz" style={{ margin: 0 }}>
-        <select value={obiekt} onChange={(e) => setObiekt((e.target as HTMLSelectElement).value)}>
-          <option value="">Obiekt: wszystkie</option>
-          {obiekty.map((id) => <option value={String(id)}>{nazwaOb(id)}</option>)}
-        </select>
+        <WyborObiektu value={obiekt} onChange={setObiekt} obiekty={obiekty.map((id) => ({ id: String(id), nazwa: nazwaOb(id) }))} />
       </div>
       {lista.map((p) => <KartaLog key={p.id} p={p} d={d} nazwaOb={nazwaOb} ustaw={ustaw} usun={usun} />)}
       {lista.length === 0 && <div class="karta">Brak pozycji.</div>}
@@ -181,10 +179,7 @@ export function FormularzLog({ d, zapisz, urlop: urlopP, edytuj, idRofStart }: {
       <select value={rodzaj} onChange={(e) => setRodzaj((e.target as HTMLSelectElement).value as RodzajLog)}>
         {(Object.keys(RODZAJ_LOG) as RodzajLog[]).map((r) => <option value={r}>{RODZAJ_LOG[r].ikona} {RODZAJ_LOG[r].nazwa}</option>)}
       </select>
-      <select value={idRof} onChange={(e) => setIdRof((e.target as HTMLSelectElement).value)}>
-        <option value="">– obiekt –</option>
-        {obiekty.map((o) => <option value={String(o.idRof)}>{nazwaCfg(o)}</option>)}
-      </select>
+      <WyborObiektu value={idRof} onChange={setIdRof} obiekty={obiekty.map((o) => ({ id: String(o.idRof), nazwa: nazwaCfg(o) }))} />
       {edytuj && <input placeholder="Tytuł" value={tytul} onInput={(e) => setTytul((e.target as HTMLInputElement).value)} />}
       {!urlop && (
         <div class="filtry" style={{ flexWrap: 'wrap' }}>
@@ -363,10 +358,7 @@ function BrakiRozmiarow({ d, nazwaOb }: Pick<P, 'd' | 'nazwaOb'>) {
     <>
       <p class="drobny">Aktywni pracownicy bez kompletu rozmiarów (bluza, but, pas, wzrost) na karcie Notion: {wszystkie.length}. Komplet: {pelne}.</p>
       <div class="formularz" style={{ margin: 0 }}>
-        <select value={obiekt} onChange={(e) => setObiekt((e.target as HTMLSelectElement).value)}>
-          <option value="">Obiekt: wszystkie</option>
-          {obiekty.map((id) => <option value={String(id)}>{nazwaOb(id)}</option>)}
-        </select>
+        <WyborObiektu value={obiekt} onChange={setObiekt} obiekty={obiekty.map((id) => ({ id: String(id), nazwa: nazwaOb(id) }))} />
       </div>
       {lista.map(({ osoba, braki }) => (
         <div class="karta">

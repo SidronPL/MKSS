@@ -21,8 +21,9 @@ import { TYP_NIEOBECNOSCI, nieobecnoscDnia } from '../core/nieobecnosci';
 import { RODZAJ_LOG, STATUS_LOG, STATUS_MUNDUR, czyOtwartaLog, czyOtwartyMundur, pozycjeObiektu, pustyMagazyn, type Magazyn as MagazynDane } from '../core/magazyn';
 import { NAZWA_KALENDARZA, NAZWA_SKROTU, daneSkrotu, nazwaPlikuIcs, plikIcs, urlSkrotu, wydarzeniaPlanu } from '../core/kalendarz';
 import { NotatkiSpotkan, PismaNorma } from './notatkiPisma';
+import { AliasLokalizacji, BezTypu, CzasDniaWidok, KalendarzTerminow, RaportMiesiaca, UrlopyWidok, WyborObiektu } from './miesiacPlus';
 
-type Widok = 'gdzie' | 'nieobecnosci' | 'normy' | 'notatki' | 'obiekty' | 'sprawy' | 'wyjasnij' | 'plan' | 'czas' | 'statystyki' | 'historia';
+type Widok = 'gdzie' | 'nieobecnosci' | 'normy' | 'notatki' | 'obiekty' | 'sprawy' | 'wyjasnij' | 'plan' | 'czas' | 'raport' | 'statystyki' | 'historia';
 
 function dzisiaj(): string {
   const d = new Date();
@@ -58,6 +59,9 @@ export function Kontrole(ctx: Ctx) {
   const [okresy, setOkresy] = useState<string[]>([]);
   const [m, setM] = useState<MiesiacKontroli | undefined>();
   const [widok, setWidok] = useState<Widok>('gdzie');
+  useEffect(() => {
+    if (ctx.widokKontroli) setWidok(ctx.widokKontroli as Widok);
+  }, [ctx.widokKontroli, ctx.obiektWidoku]);
   const [wersja, setWersja] = useState(0);
   const [sprawy, setSprawy] = useState<Sprawa[]>([]);
   const [mag, setMag] = useState<MagazynDane>(pustyMagazyn());
@@ -112,24 +116,27 @@ export function Kontrole(ctx: Ctx) {
         <p class="drobny">
           ERPS: {m.dane.importy.length ? m.dane.importy.map((i) => `${i.plik} (${new Date(i.zaimportowano).toLocaleDateString('pl-PL')})`).join(', ') : 'brak importu w tym miesiącu'} · ręcznych wpisów: {m.dane.reczne.length}
         </p>
+        <KalendarzTerminow m={m} />
+        <BezTypu m={m} odswiez={odswiez} />
       </div>
       <div class="filtry">
-        {([['gdzie', '🧭 Gdzie jechać'], ['normy', 'Normy'], ['notatki', 'Notatki'], ['obiekty', 'Obiekty'], ['sprawy', `Sprawy${otwarteSprawy ? ` (${otwarteSprawy})` : ''}`], ['wyjasnij', `Do wyjaśnienia${doWyjasnienia ? ` (${doWyjasnienia})` : ''}`], ['plan', 'Plan tygodnia'], ['nieobecnosci', `🏖 Nieobecności${m.obecnosc.wolne ? ` (${m.obecnosc.wolne})` : ''}`], ['czas', 'Czas'], ['statystyki', 'Statystyki'], ['historia', 'Historia']] as [Widok, string][]).map(([id, e]) => (
+        {([['gdzie', '🧭 Gdzie jechać'], ['normy', 'Normy'], ['notatki', 'Notatki'], ['obiekty', 'Obiekty'], ['sprawy', `Sprawy${otwarteSprawy ? ` (${otwarteSprawy})` : ''}`], ['wyjasnij', `Do wyjaśnienia${doWyjasnienia ? ` (${doWyjasnienia})` : ''}`], ['plan', 'Plan tygodnia'], ['nieobecnosci', `🏖 Nieobecności${m.obecnosc.wolne ? ` (${m.obecnosc.wolne})` : ''}`], ['czas', 'Czas'], ['raport', 'Raport'], ['statystyki', 'Statystyki'], ['historia', 'Historia']] as [Widok, string][]).map(([id, e]) => (
           <button class={`chip ${widok === id && ctx.panel === undefined ? 'aktywny' : ''}`} onClick={() => { if (ctx.panel !== undefined) ctx.ustawPanel(undefined); setWidok(id); }}>{e}</button>
         ))}
       </div>
       {ctx.panel !== undefined && <PanelObiektu ctx={ctx} m={m} sp={sp} idRof={ctx.panel} okresy={okresy} />}
       {ctx.panel === undefined && <>
       {widok === 'gdzie' && <GdzieJechac m={m} sprawy={sprawy} mag={mag} otworzNieobecnosci={() => setWidok('nieobecnosci')} otworzPanel={ctx.ustawPanel} odswiez={sp.odswiez} komunikat={ctx.setKomunikat} />}
-      {widok === 'nieobecnosci' && <Nieobecnosci ctx={ctx} m={m} odswiez={odswiez} />}
+      {widok === 'nieobecnosci' && <><UrlopyWidok m={m} /><Nieobecnosci ctx={ctx} m={m} odswiez={odswiez} /></>}
       {widok === 'normy' && <Normy ctx={ctx} m={m} odswiez={odswiez} otworzNieobecnosci={() => setWidok('nieobecnosci')} />}
       {widok === 'notatki' && <NotatkiSpotkan ctx={ctx} m={m} odswiez={odswiez} />}
       {widok === 'obiekty' && <Obiekty ctx={ctx} m={m} odswiez={odswiez} sp={sp} />}
       {widok === 'sprawy' && <Sprawy ctx={ctx} cfg={m.config} sp={sp} />}
       {widok === 'wyjasnij' && <Wyjasnij ctx={ctx} m={m} odswiez={odswiez} />}
       {widok === 'plan' && <Plan ctx={ctx} m={m} sp={sp} mag={mag} />}
-      {widok === 'czas' && <Czas m={m} />}
-      {widok === 'statystyki' && <Statystyki okres={okres} okresy={okresy} wersja={wersja} />}
+      {widok === 'czas' && <><CzasDniaWidok m={m} odswiez={odswiez} /><AliasLokalizacji cfg={m.config} zapisz={(c) => stan.zapiszConfig(c).then(odswiez)} /><Czas m={m} /></>}
+      {widok === 'raport' && <RaportMiesiaca m={m} />}
+      {widok === 'statystyki' && <Statystyki okres={okres} okresy={okresy} wersja={wersja} obiektStart={ctx.obiektWidoku} />}
       {widok === 'historia' && <Historia okresy={okresy} wersja={wersja} wybierz={(o) => { setOkres(o); setWidok('normy'); }} />}
       </>}
       <div class="karta">
@@ -370,12 +377,7 @@ function OznaczNorme({ ctx, m, norma, gotowe }: { ctx: Ctx; m: MiesiacKontroli; 
         <label>Do<input type="time" value={doG} onInput={(e) => setDo((e.target as HTMLInputElement).value)} /></label>
       </div>
       <label>Obiekt
-        <select value={obiekt} onChange={(e) => setObiekt((e.target as HTMLSelectElement).value)}>
-          <option value="">— bez obiektu —</option>
-          <optgroup label="Moje obiekty">{moje.map((o) => <option value={`m:${o.idRof}`}>{o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? o.idRof}</option>)}</optgroup>
-          <optgroup label={`Obiekty: ${DK()}`}>{drugi.map((o) => <option value={`k:${o.idRof}`}>{o.nazwa}</option>)}</optgroup>
-          <option value="inny">Inny obiekt (wpisz)…</option>
-        </select>
+        <WyborObiektu value={obiekt} onChange={setObiekt} obiekty={[...moje.map((o) => ({ id: `m:${o.idRof}`, nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) })), ...drugi.map((o) => ({ id: `k:${o.idRof}`, nazwa: o.nazwa })), { id: 'inny', nazwa: 'Inny obiekt' }]} />
       </label>
       {obiekt === 'inny' && <label>Nazwa obiektu<input value={tekst} onInput={(e) => setTekst((e.target as HTMLInputElement).value)} /></label>}
       <label>Uwagi<input value={uwagi} onInput={(e) => setUwagi((e.target as HTMLInputElement).value)} placeholder="np. kto na zmianie, ustalenia" /></label>
@@ -587,10 +589,7 @@ export function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; od
             <button onClick={() => przypisz([a.nazwaErps!], 'obcy')}>Obcy (inny kierownik)</button>
             <button onClick={() => przypisz([a.nazwaErps!], 'inne')}>Nieobiektowe</button>
           </div>
-          <select onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) przypisz([a.nazwaErps!], 'moj', () => Number(v)); }}>
-            <option value="">Mój obiekt…</option>
-            {moje.map((o) => <option value={o.idRof}>{o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? o.idRof}</option>)}
-          </select>
+          <WyborObiektu value="" onChange={(v) => { if (v) przypisz([a.nazwaErps!], 'moj', () => Number(v)); }} obiekty={moje.map((o) => ({ id: String(o.idRof), nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) }))} />
         </div>
       ))}
 
@@ -658,6 +657,7 @@ function Plan({ ctx, m, sp, mag }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx
         <label>Tydzień od (poniedziałek)<input type="date" value={start} onInput={(e) => setStart((e.target as HTMLInputElement).value)} /></label>
         <p class="drobny">Propozycja z braków w wybranym miesiącu. Twoje urlopy / L4 (zakładka Nieobecności) są wyłączone z planu. Nie uwzględnia grafików ani kalendarza – do korekty przed wpisaniem do kalendarza.</p>
         <p class={m.wynik.warunekWeekendu.spelniony ? 'ok' : 'zolty'}>{m.wynik.warunekWeekendu.tekst}</p>
+        <p class="drobny">Normy w objazdach: obserwację i prowokację dokładaj do trasy z brakiem wizyt; popołudniówkę i nockę planuj na dzień, gdy i tak jesteś w okolicy. Warunek weekendu zmieść w jednym z tych objazdów, jeśli w tym tygodniu wypada weekend albo święto.</p>
         {p.uwagi.map((u) => <p class="zolty">{u}</p>)}
       </div>
       {p.dni.filter((d) => d.trasy.length || d.normy.length || d.wolne).map((d) => (
@@ -816,12 +816,12 @@ function Slupki({ tytul, wiersze, fmt }: { tytul: string; wiersze: { etykieta: s
   );
 }
 
-function Statystyki({ okres, okresy, wersja }: { okres: string; okresy: string[]; wersja: number }) {
+function Statystyki({ okres, okresy, wersja, obiektStart }: { okres: string; okresy: string[]; wersja: number; obiektStart?: number }) {
   const [ms, setMs] = useState<MiesiacKontroli[] | undefined>();
   const [baza, setBaza] = useState<string>('');
   const [zakres, setZakres] = useState<'caly' | 'doDnia' | ''>('');
   const [filtr, setFiltr] = useState<FiltrKat>('moj');
-  const [obiekt, setObiekt] = useState<string | undefined>();
+  const [obiekt, setObiekt] = useState<string | undefined>(obiektStart ? `moj:${obiektStart}` : undefined);
 
   useEffect(() => {
     const lista = [...new Set([...okresy, okres])].sort();
@@ -1015,12 +1015,7 @@ export function FormularzSprawy({ ctx, cfg, sp, idRof, rodzajStart, gotowe }: { 
       <p><b>Nowa sprawa</b></p>
       {idRof === undefined && (
         <label>Obiekt
-          <select value={obiekt} onChange={(e) => setObiekt((e.target as HTMLSelectElement).value)}>
-            <option value="">— ogólna (bez obiektu) —</option>
-            <optgroup label="Moje">{cfg.obiekty.filter((o) => o.status !== 'nieaktywny').map((o) => <option value={String(o.idRof)}>{o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? o.idRof}</option>)}</optgroup>
-            {cfg.obiektyDrugi.length > 0 && <optgroup label={DK()}>{cfg.obiektyDrugi.map((o) => <option value={String(o.idRof)}>{o.nazwa}</option>)}</optgroup>}
-            <option value="inne">inny (wpisz)…</option>
-          </select>
+          <WyborObiektu value={obiekt} onChange={setObiekt} obiekty={[...cfg.obiekty.filter((o) => o.status !== 'nieaktywny').map((o) => ({ id: String(o.idRof), nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) })), ...cfg.obiektyDrugi.map((o) => ({ id: String(o.idRof), nazwa: o.nazwa })), { id: 'inne', nazwa: 'inny obiekt' }]} />
         </label>
       )}
       {(obiekt === 'inne' || (obiekt === '' && idRof === undefined)) && <label>{obiekt === 'inne' ? 'Nazwa obiektu' : 'Etykieta (opcjonalnie)'}<input value={tekstObiektu} onInput={(e) => setTekstObiektu((e.target as HTMLInputElement).value)} /></label>}

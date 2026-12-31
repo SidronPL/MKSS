@@ -6,6 +6,7 @@ import { idRofNotion } from '../core/notion';
 import { sprawdzPesel } from '../core/pesel';
 import { ROZMIARY_BLUZY, type Magazyn } from '../core/magazyn';
 import { ETYKIETY_STATUSU } from './util';
+import { WyborObiektu } from './miesiacPlus';
 
 const nazwaO = (o?: ObiektConfig) => (o ? o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) : '');
 const tekst = (e: Event) => (e.target as HTMLInputElement).value;
@@ -69,10 +70,7 @@ export function FormularzPracownika({ n: nP, nowa, cfg, ludzie, magazyn, gotowe,
       <label>Imię i nazwisko <input value={f.nazwa} onInput={(e) => u({ nazwa: tekst(e) })} /></label>
       <label>Telefon <input type="tel" value={f.telefon} onInput={(e) => u({ telefon: tekst(e) })} /></label>
       <label>Obiekt główny
-        <select value={ob} onChange={(e) => setOb(tekst(e))}>
-          <option value="">– brak –</option>
-          {obiekty.map((o) => <option value={String(o.idRof)}>{nazwaO(o)}</option>)}
-        </select>
+        <WyborObiektu value={ob} onChange={setOb} obiekty={obiekty.map((o) => ({ id: String(o.idRof), nazwa: nazwaO(o) }))} />
       </label>
       <label>Stanowisko
         <input list="stanowiska" value={f.stanowisko ?? ''} onInput={(e) => u({ stanowisko: tekst(e) })} />

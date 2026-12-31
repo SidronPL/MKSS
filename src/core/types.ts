@@ -110,6 +110,9 @@ export interface Config {
   /** 2 = popołudniówka u drugiego kierownika jest zwykłą normą (cel 1). Brak = stara konfiguracja. */
   normyWersja?: number;
   pokrycieWizyt?: number; // domyślna liczba wizyt w miesiącu na własny aktywny obiekt (brak = 4)
+  /** Aliasy lokalizacji ERPS: znormalizowana nazwa → biuro albo czas prywatny. Tylko w danych użytkownika. */
+  aliasyLokalizacji?: Record<string, 'biuro' | 'prywatny'>;
+  urlopRoczny?: { rehabilitacyjny: number; wypoczynkowy: number };
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -157,6 +160,10 @@ export interface NotionPracownik {
   obiektGlownyIdRof?: number; // relacja „Obiekt główny” przełożona na Id Rof z konfiguracji
   stanowisko?: string;
   uwagi?: string;
+  /** Termin badania, RRRR-MM-DD. Pole opcjonalne. */
+  badanieDo?: string;
+  /** Termin szkolenia, RRRR-MM-DD. Pole opcjonalne. */
+  szkolenieDo?: string;
   rozmiary?: RozmiaryOsoby;
   kluczEdycji?: string; // klucz nakładki lokalnych edycji (ustawiany przy odczycie)
   edytowano?: string[]; // pola zmienione w aplikacji (ustawiane przy odczycie)

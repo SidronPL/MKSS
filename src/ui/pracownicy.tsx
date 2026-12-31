@@ -10,6 +10,7 @@ import { RODZAJ_LOG, STATUS_LOG, STATUS_MUNDUR, pozycjeObiektu, tekstRozmiarow, 
 import { czyOtwarta, sprawyObiektu, type Sprawa } from '../core/sprawy';
 import { ETYKIETY_STATUSU, fmt } from './util';
 import { FormularzObiektu, FormularzPracownika } from './edycja';
+import { WyborObiektu } from './miesiacPlus';
 import { AkcjeObiektu, DodajObiekt, idRofTekst } from './obiektyZarz';
 
 function Chip({ aktywny, onClick, children }: { aktywny: boolean; onClick: () => void; children: preact.ComponentChildren }) {
@@ -76,11 +77,7 @@ export function PracownicyNotion({ ctx }: { ctx: Ctx }) {
       {edytowany === '+' && <FormularzPracownika cfg={d.cfg} ludzie={d.ludzie} magazyn={d.magazyn} anuluj={() => setEdytowany(undefined)} gotowe={(t) => { setEdytowany(undefined); ctx.setKomunikat(t); ctx.odswiez(); }} />}
       <input class="szukaj" type="search" placeholder="Szukaj: nazwisko, obiekt, PESEL" value={szukaj} onInput={(e) => setSzukaj((e.target as HTMLInputElement).value)} />
       <div class="formularz" style={{ margin: 0 }}>
-        <select value={obiekt} onChange={(e) => setObiekt((e.target as HTMLSelectElement).value)}>
-          <option value="">Obiekt główny: wszystkie</option>
-          {obiektyZLudzmi.map((o) => <option value={String(o.idRof)}>{nazwaCfg(o)}</option>)}
-          <option value="brak">bez obiektu głównego</option>
-        </select>
+        <WyborObiektu value={obiekt} onChange={setObiekt} obiekty={[...obiektyZLudzmi.map((o) => ({ id: String(o.idRof), nazwa: nazwaCfg(o) })), { id: 'brak', nazwa: 'bez obiektu głównego' }]} />
       </div>
       <div class="filtry">
         <Chip aktywny={auto} onClick={() => setAuto(!auto)}>🚗 Auto</Chip>

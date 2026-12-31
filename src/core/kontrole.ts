@@ -133,6 +133,12 @@ export interface DaneKontroli {
   /** Lokalne wersje i edycje notatek oraz pism. Pola opcjonalne. */
   notatkiGen?: Record<string, { wersja?: number; tekst?: string }>;
   pisma?: { idRof: number[]; wyslane?: Record<string, string>; kopiaSzefa?: string; wersje?: Record<string, number>; teksty?: Record<string, string> };
+  /** Wybór, czy przejazd przed/po zadaniu liczy się do zadania, czasu prywatnego, czy wcale. */
+  przejazdy?: Record<string, { przed?: 'zadanie' | 'prywatny' | 'nie'; po?: 'zadanie' | 'prywatny' | 'nie' }>;
+  /** Decyzja dla wpisu ERPS bez typu: norma, biuro, czas prywatny albo zwykła wizyta. */
+  bezTypu?: Record<string, { wybor: string; komentarz?: string }>;
+  /** Checklista braków dokumentacji, odhaczana przy wizycie. */
+  dokumenty?: Record<string, Record<string, boolean>>;
 }
 
 export type TuraWyplat = 'do15' | 'koniec';
@@ -510,7 +516,8 @@ export interface StanMinGodzin {
   brakuje: number;
 }
 
-export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontroli, nastepny?: DaneKontroli, opcje: OpcjePrzeliczenia = {}): WynikKontroli {
+export function przelicz(daneWe: DaneKontroli, cfg: Config, poprzedni?: DaneKontroli, nastepny?: DaneKontroli, opcje: OpcjePrzeliczenia = {}): WynikKontroli {
+  const dane: DaneKontroli = { ...daneWe, wiersze: daneWe.wiersze.map((w) => ({ ...w, typ: typPoDecyzji(w, daneWe, cfg) })) };
   const alerty: AlertKontroli[] = [];
   const zaliczenia: Zaliczenie[] = [];
   const przypisania = new Map<string, Przypisanie>();
@@ -531,7 +538,7 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
 
   // --- wiersze ERPS → normy (1. dzień następnego miesiąca: przed 7:00 oraz kontynuacja rundy nocnej)
   const pierwszyNast = nastepny ? `${nastepny.okres}-01` : '';
-  const wierszeNorm = [...dane.wiersze, ...(nastepny?.wiersze ?? []).filter((w) => w.data === pierwszyNast)];
+  const wierszeNorm = [...dane.wiersze, ...(nastepny?.wiersze ?? []).filter((w) => w.data === pierwszyNast)].map((w) => ({ ...w, typ: typPoDecyzji(w, dane, cfg) }));
   const datyNocy = datyRundyNocnej(wierszeNorm);
   // wpisy z typem popołudniowej / nocnej, ale poza oknem godzin: jedna pozycja do decyzji na dzień (nie po jednej na obiekt)
   const pozaOknem = new Map<string, { norma: NormaId; data: string; okno: string; typ: string; w: ErpsWiersz[]; obiekty: string[]; idRof?: number; drugi: boolean; wlasny: boolean }>();
@@ -545,7 +552,8 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
     if (!g.obiekty.includes(obiekt)) g.obiekty.push(obiekt);
     pozaOknem.set(k, g);
   };
-  for (const w of wierszeNorm) {
+  for (const w0 of wierszeNorm) {
+    const w = w0;
     const rodzaj = TYP_NORMY[klucz(w.typ)];
     if (!rodzaj) continue;
     const p = przyp(w.obiekt);
@@ -645,6 +653,47 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
       obiekt: etykieta(w, p), idRof: p.idRof, zrodlo: 'erps', status: 'do_decyzji',
       powod: `wizyta ${w.od}–${w.do} w oknie nocnym, ale w ERPS bez typu „Kontrola nocna” (typy: ${typy || 'brak'}) – zalicz, jeśli to była ta kontrola`,
     }));
+  }
+
+  // Runda własna tylko na własnych obiektach; runda drugiego kierownika tylko na jego obiektach.
+  // Obcy punkt nie psuje rundy wyłącznie przy typie „Inne czynności służbowe” albo „dowóz pracownika”.
+  const niePsuje = (typ: string) => {
+    const k = klucz(typ);
+    return k.includes('inne czynnosci') || k.includes('dowoz');
+  };
+  const wpisyRundy = wierszeNorm.filter((w) => {
+    if (niePsuje(w.typ)) return false;
+    const rodzajTyp = TYP_NORMY[klucz(w.typ)];
+    return rodzajTyp === 'popo' || rodzajTyp === 'noc';
+  }).map((w) => {
+    const rodzajTyp = TYP_NORMY[klucz(w.typ)] as 'popo' | 'noc';
+    const data = rodzajTyp === 'noc' ? (datyNocy.get(kluczNocy(w)) ?? dataRozliczenia(w.data, w.od)) : dataRozliczenia(w.data, w.od);
+    const p = przyp(w.obiekt);
+    const kat = (p.pewnosc === 'auto' || p.pewnosc === 'reczne') ? (p.kat ?? 'obcy') : 'nieznany';
+    const start = naMinuty(w.od) + (w.data > data ? 1440 : 0);
+    const koniec0 = naMinuty(w.do);
+    const koniec = (koniec0 < naMinuty(w.od) ? koniec0 + 1440 : koniec0) + (w.data > data ? 1440 : 0);
+    return { w, data, rodzaj: rodzajTyp, kat, start, koniec };
+  }).sort((a, b) => a.data.localeCompare(b.data) || a.start - b.start);
+  const rundy: { data: string; rodzaj: 'popo' | 'noc'; kat: Set<string>; od: Set<string>; koniec: number }[] = [];
+  for (const x of wpisyRundy) {
+    const ost = rundy[rundy.length - 1];
+    if (ost && ost.data === x.data && ost.rodzaj === x.rodzaj && x.start - ost.koniec <= PRZERWA_RUNDY_NOCNEJ) {
+      ost.kat.add(x.kat);
+      ost.od.add(x.w.od);
+      ost.koniec = Math.max(ost.koniec, x.koniec);
+    } else rundy.push({ data: x.data, rodzaj: x.rodzaj, kat: new Set([x.kat]), od: new Set([x.w.od]), koniec: x.koniec });
+  }
+  for (const g of rundy) {
+    const mieszana = g.kat.size > 1 || [...g.kat].some((kat) => kat !== 'moj' && kat !== 'drugi');
+    if (!mieszana) continue;
+    for (const z of zaliczenia) {
+      if (z.data !== g.data || z.status !== 'zaliczone' || z.zrodlo !== 'erps' || !z.od || !g.od.has(z.od)) continue;
+      if (g.rodzaj === 'noc' && z.norma !== 'nocWlasna' && z.norma !== 'nocDrugi') continue;
+      if (g.rodzaj === 'popo' && z.norma !== 'popoWlasna' && z.norma !== 'popoDrugi') continue;
+      z.status = 'do_decyzji';
+      z.powod = 'do weryfikacji - runda mieszana: obiekty własne i inne bez wyjaśnienia „Inne czynności służbowe” albo „dowóz pracownika”';
+    }
   }
 
   // --- wpisy ręczne
@@ -836,7 +885,7 @@ function stanKonwojow(lista: Konwoj[], okres: string): StanKonwojow {
 }
 
 function wlasneAktywne(cfg: Config): ObiektConfig[] {
-  return cfg.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj');
+  return cfg.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj' && o.status !== 'sporadyczny' && o.status !== 'niedziele');
 }
 
 /** Daty wizyt pokrycia: ta sama doba i przerwa do ok. 4 h to jedna wizyta. */
@@ -958,7 +1007,7 @@ function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | u
   const wczesniej = zErps(poprzedni);
 
   return cfg.obiekty
-    .filter((o) => o.kontroleMiesieczne && o.status !== 'nieaktywny')
+    .filter((o) => o.kontroleMiesieczne && o.status !== 'nieaktywny' && o.status !== 'sporadyczny' && o.status !== 'niedziele')
     .map((o) => {
       const cykl = o.cykl ?? 'miesieczny';
       const pozycje: PozycjaObiektu[] = POZYCJE.map(({ id }) => {
@@ -1036,6 +1085,25 @@ export function czasPracy(wiersze: ErpsWiersz[]): CzasDnia[] {
 /** Biuro = typ „Praca w biurze” albo obiekt o nazwie zaczynającej się od „Biuro”. */
 export function czyBiuro(w: Pick<ErpsWiersz, 'obiekt' | 'typ'>): boolean {
   return klucz(w.typ) === klucz('Praca w biurze') || /^biuro\b/.test(klucz(w.obiekt));
+}
+
+const TYP_Z_NORMY: Partial<Record<string, string>> = {
+  rotacja: 'Kontrola rotacji', obserwacja: 'Obserwacja', prowokacja: 'Prowokacja',
+  popoWlasna: 'Kontrola popołudniowa', popoDrugi: 'Kontrola popołudniowa',
+  nocWlasna: 'Kontrola nocna', nocDrugi: 'Kontrola nocna',
+};
+
+/** Typ po decyzji użytkownika i aliasie lokalizacji. */
+export function typPoDecyzji(w: ErpsWiersz, dane: DaneKontroli, cfg: Config): string {
+  const dec = dane.bezTypu?.[`${w.data}|${w.od}|${w.obiekt}`]?.wybor;
+  if (dec === 'praca w biurze') return 'Praca w biurze';
+  if (dec === 'czas prywatny') return 'Czas prywatny';
+  if (dec === 'zwykła wizyta') return w.typ.trim() || 'Kontrola';
+  if (dec && TYP_Z_NORMY[dec]) return TYP_Z_NORMY[dec]!;
+  const alias = cfg.aliasyLokalizacji?.[klucz(w.obiekt)];
+  if (alias === 'biuro') return 'Praca w biurze';
+  if (alias === 'prywatny') return 'Czas prywatny';
+  return w.typ;
 }
 
 // ======================= plan tygodnia =======================

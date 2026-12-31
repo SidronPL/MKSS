@@ -36,6 +36,8 @@ Aplikacja działa w Safari na iPhonie jako aplikacja z ekranu głównego (PWA). 
 | W niedzielę / poniedziałek | Plan tygodnia → „Do kalendarza (Skrót)” | Kontrole → Plan tygodnia |
 | Koniec miesiąca | Pobierz rejestr .xlsx, sprawdź licznik 11/11 i status weekendu | Plan tygodnia → Rejestr miesiąca |
 | Porównania | Miesiąc do miesiąca, trend, obiekty | Kontrole → Statystyki / Historia |
+| Koniec miesiąca | Raport miesiąca, czas dnia, urlopy | Kontrole → Raport / Czas / Nieobecności |
+| Przed wypłatą | Sprawdź skoki godzin, nadgodziny i stawkę 0 | Wypłaty |
 
 - Każdy miesiąc liczy się osobno i startuje od zera. Strzałki ‹ › przełączają miesiące, a poprzednie można dalej poprawiać.
 - Doba jest liczona od 7:00 do 7:00: wpis przed 7:00 liczy się na poprzedni dzień.

@@ -77,9 +77,12 @@ export function App() {
   }, [faza, wersja, miesiac]);
 
   const odswiez = () => setWersja((v) => v + 1);
+  const [widokKontroli, setWidokKontroli] = useState<string | undefined>();
+  const [obiektWidoku, setObiektWidoku] = useState<number | undefined>();
   const ustawPanel = (id?: number) => { setPanel(id); if (id !== undefined) setZakladka('kontrole'); window.scrollTo(0, 0); };
   const otworzPracownika = (nazwa?: string) => { setFokusPracownik(nazwa); if (nazwa) setZakladka('ludzie'); window.scrollTo(0, 0); };
-  const ctx = useMemo(() => ({ miesiac, okres, wersja, odswiez, setKomunikat, setZakladka, setOkres, panel, ustawPanel, fokusPracownik, otworzPracownika }), [miesiac, okres, wersja, panel, fokusPracownik]);
+  const otworzKontrole = (widok: string, idRof?: number) => { setPanel(undefined); setWidokKontroli(widok); setObiektWidoku(idRof); setZakladka(widok === 'ludzie' ? 'ludzie' : 'kontrole'); window.scrollTo(0, 0); };
+  const ctx = useMemo(() => ({ miesiac, okres, wersja, odswiez, setKomunikat, setZakladka, setOkres, panel, ustawPanel, fokusPracownik, otworzPracownika, otworzKontrole, widokKontroli, obiektWidoku }), [miesiac, okres, wersja, panel, fokusPracownik, widokKontroli, obiektWidoku]);
 
   if (faza === 'ladowanie') return <div class="ekran-srodek">…</div>;
   if (faza === 'nowy' || faza === 'zablokowany') return <Pin nowy={faza === 'nowy'} gotowe={() => setFaza('gotowy')} />;
@@ -142,6 +145,9 @@ export type Ctx = {
   ustawPanel: (idRof?: number) => void; // otwiera panel (przechodzi do Kontroli) albo zamyka (undefined)
   fokusPracownik: string | undefined; // karta pracownika do otwarcia w Kadrze
   otworzPracownika: (nazwa?: string) => void;
+  otworzKontrole: (widok: string, idRof?: number) => void;
+  widokKontroli?: string;
+  obiektWidoku?: number;
 };
 
 /** Rodzaj sekretu (tylko układ klawiatury) – zapamiętany w localStorage; sam PIN/hasło nigdzie nie jest zapisywany. */

@@ -14,6 +14,7 @@ import { FormularzLog } from './magazyn';
 import { FormularzObiektu } from './edycja';
 import { useDaneNotion } from './pracownicy';
 import { AkcjeObiektu, idRofTekst } from './obiektyZarz';
+import { ChecklistaDokumentow, TrendObsady } from './miesiacPlus';
 
 const dm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 const hm = (min: number) => `${Math.floor(min / 60)}:${String(Math.round(min % 60)).padStart(2, '0')}`;
@@ -170,6 +171,14 @@ export function PanelObiektu({ ctx, m, sp, idRof, okresy }: { ctx: Ctx; m: Miesi
         {!ludzie.length && <p class="drobny">Brak kart pracowników z tym obiektem głównym (Notion).</p>}
         <p class="drobny">Stuknij nazwisko – otworzy się karta w Kadrze (z przyciskiem powrotu tutaj).</p>
       </div>
+      <div class="rzad">
+        <button class="przycisk maly" onClick={() => ctx.otworzKontrole('statystyki', idRof)}>Statystyki</button>
+        <button class="przycisk maly" onClick={() => ctx.otworzKontrole('notatki', idRof)}>Notatki</button>
+        <button class="przycisk maly" onClick={() => ctx.otworzKontrole('sprawy', idRof)}>Sprawy</button>
+        <button class="przycisk maly" onClick={() => ctx.otworzPracownika()}>Pracownicy</button>
+      </div>
+      <TrendObsady idRof={idRof} okresy={okresy} />
+      <ChecklistaDokumentow m={m} idRof={idRof} odswiez={odswiez} />
     </>
   );
 }
