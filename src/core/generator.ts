@@ -69,31 +69,21 @@ const SRODEK = [
   'Przyjąłem, że bez nowej uwagi obiekt zostaje w zwykłej obserwacji.',
   'Klient zgodził się, że szczegóły ewentualnej sprawy sprawdzimy dopiero na miejscu.',
 ];
-const PROBLEMOWE: Record<RodzajProblemu, string[]> = {
-  cctv: [
-    'Z ankiety albo notatki wynika sprawa monitoringu, więc sprawdzę obraz z kamer przy obchodzie.',
-    'Klient albo kontrola wskazali monitoring i do tego wrócę przy najbliższej wizycie.',
-  ],
-  ogrodzenie: [
-    'Z ankiety albo notatki wynika sprawa ogrodzenia, więc obejrzę je przy najbliższym obchodzie.',
-    'Kontrola wskazała ogrodzenie i zostawiam to do sprawdzenia na miejscu.',
-  ],
-  oswietlenie: [
-    'Z ankiety albo notatki wynika sprawa oświetlenia, więc sprawdzę je przy wieczornej wizycie.',
-    'Kontrola wskazała oświetlenie i wrócę do tego po zmroku.',
-  ],
-  ppoz: [
-    'Z ankiety albo notatki wynika sprawa zabezpieczenia przeciwpożarowego i sprawdzę ją na miejscu.',
-    'Kontrola wskazała zabezpieczenie przeciwpożarowe, bez rozstrzygania tego na spotkaniu.',
-  ],
-  dostep: [
-    'Z ankiety albo notatki wynika sprawa kontroli dostępu i sprawdzę ją przy wejściu.',
-    'Kontrola wskazała kontrolę dostępu, więc wrócę do niej przy najbliższej wizycie.',
-  ],
-  obsada: [
-    'Z ankiety albo notatki wynika sprawa obsady i sprawdzę ciągłość zmian bez wskazywania osób.',
-    'Kontrola wskazała obsadę, więc dopytam o ciągłość służby przy kolejnej wizycie.',
-  ],
+const OSTROZNIE: Record<RodzajProblemu, string> = {
+  cctv: 'kontrola nie potwierdziła sprawności monitoringu',
+  ogrodzenie: 'kontrola nie potwierdziła, że ogrodzenie jest kompletne',
+  oswietlenie: 'kontrola nie potwierdziła sprawności oświetlenia',
+  ppoz: 'kontrola nie potwierdziła sprawności zabezpieczenia przeciwpożarowego',
+  dostep: 'kontrola nie potwierdziła prawidłowej kontroli dostępu',
+  obsada: 'kontrola nie potwierdziła ciągłości obsady',
+};
+const NAZWA_PROBLEMU: Record<RodzajProblemu, string> = {
+  cctv: 'monitoringu',
+  ogrodzenie: 'ogrodzenia',
+  oswietlenie: 'oświetlenia',
+  ppoz: 'zabezpieczenia przeciwpożarowego',
+  dostep: 'kontroli dostępu',
+  obsada: 'obsady',
 };
 const KONIEC = [
   'Kolejne spotkanie posłuży do sprawdzenia, czy ustalenia są widoczne w codziennej służbie.',
@@ -125,33 +115,6 @@ export const PULA_WARIANTOW = OTWARCIE.length * SRODEK.length * KONIEC.length;
 const MIESIAC_W = ['styczniu', 'lutym', 'marcu', 'kwietniu', 'maju', 'czerwcu', 'lipcu', 'sierpniu', 'wrześniu', 'październiku', 'listopadzie', 'grudniu'];
 
 type RodzajProblemu = 'cctv' | 'ogrodzenie' | 'oswietlenie' | 'ppoz' | 'dostep' | 'obsada';
-
-const OPIS_PROBLEMU: Record<RodzajProblemu, string[]> = {
-  cctv: [
-    'kontrola monitoringu wypadła negatywnie albo została opisana w uwadze',
-    'sprawa kamer wróciła w ankiecie albo w notatce z obiektu',
-  ],
-  ogrodzenie: [
-    'kontrola ogrodzenia wypadła negatywnie albo została opisana w uwadze',
-    'sprawa ogrodzenia wróciła w ankiecie albo w notatce z obiektu',
-  ],
-  oswietlenie: [
-    'kontrola oświetlenia wypadła negatywnie albo została opisana w uwadze',
-    'sprawa oświetlenia wróciła w ankiecie albo w notatce z obiektu',
-  ],
-  ppoz: [
-    'kontrola zabezpieczenia przeciwpożarowego wypadła negatywnie albo została opisana w uwadze',
-    'sprawa zabezpieczenia przeciwpożarowego wróciła w ankiecie albo w notatce z obiektu',
-  ],
-  dostep: [
-    'kontrola dostępu wypadła negatywnie albo została opisana w uwadze',
-    'sprawa kontroli dostępu wróciła w ankiecie albo w notatce z obiektu',
-  ],
-  obsada: [
-    'sprawa obsady wróciła w ankiecie albo w notatce z obiektu',
-    'ciągłość obsady została zakwestionowana w ankiecie albo w notatce',
-  ],
-};
 
 const ROZWIAZANIA: Record<RodzajProblemu, string[]> = {
   cctv: ['kamery z analityką przekroczenia linii', 'monitoring zdalny wybranych punktów'],
@@ -311,7 +274,16 @@ function rodzajZTekstu(tekst: string): RodzajProblemu | undefined {
   return undefined;
 }
 
-interface ProblemObiektu { rodzaj: RodzajProblemu; okres: string }
+interface ProblemObiektu { rodzaj: RodzajProblemu; okres: string; zrodlo: 'ankieta' | 'notatka'; uwaga?: string; nie: boolean }
+
+function zdanieProblemu(p: ProblemObiektu, miesiac: string): string {
+  if (p.uwaga) {
+    const uwaga = p.uwaga.replace(/\s+/g, ' ').replace(/[.]+$/, '');
+    return `W ${miesiac} przy kontroli ${uwaga.charAt(0).toLowerCase()}${uwaga.slice(1)}.`;
+  }
+  if (p.zrodlo === 'notatka') return `W ${miesiac} w notatce obiektu zapisano sprawę ${NAZWA_PROBLEMU[p.rodzaj]}.`;
+  return `W ${miesiac} ${OSTROZNIE[p.rodzaj]}.`;
+}
 
 function problemyObiektu(ctx: KontekstGeneratora, idRof: number): ProblemObiektu[] {
   const out: ProblemObiektu[] = [];
@@ -322,7 +294,7 @@ function problemyObiektu(ctx: KontekstGeneratora, idRof: number): ProblemObiektu
     const rodzaj = rodzajZTekstu(`${a.pytanie} ${uwaga}`);
     if (!rodzaj || widziane.has(rodzaj)) continue;
     widziane.add(rodzaj);
-    out.push({ rodzaj, okres: a.data.slice(0, 7) });
+    out.push({ rodzaj, okres: a.data.slice(0, 7), zrodlo: 'ankieta', uwaga: uwaga || undefined, nie: /^nie$/i.test(a.odpowiedz) });
   }
   const notatki = [ctx.dane, ...ctx.poprzednie].flatMap((d) => {
     const n = d.notatki?.[String(idRof)];
@@ -332,7 +304,7 @@ function problemyObiektu(ctx: KontekstGeneratora, idRof: number): ProblemObiektu
     const rodzaj = rodzajZTekstu(tekst);
     if (!rodzaj || widziane.has(rodzaj)) continue;
     widziane.add(rodzaj);
-    out.push({ rodzaj, okres: ctx.okres });
+    out.push({ rodzaj, okres: ctx.okres, zrodlo: 'notatka', uwaga: tekst.length <= 140 ? tekst : undefined, nie: false });
   }
   return out;
 }
@@ -364,8 +336,11 @@ export function obiektStaly(o: ObiektConfig, rof?: RofRow[]): boolean {
   return maGlownego && dni.size >= 8 && !tylkoNiedziele;
 }
 
-function tematyNotatki(problemy: ProblemObiektu[]): string[] {
-  return problemy.map((p) => p.rodzaj);
+function zdaniaProblemow(problemy: ProblemObiektu[]): string[] {
+  return problemy.slice(0, 2).flatMap((p) => [
+    zdanieProblemu(p, MIESIAC_W[Number(p.okres.slice(5, 7)) - 1] ?? p.okres),
+    `Wrócę do sprawy ${NAZWA_PROBLEMU[p.rodzaj]} przy najbliższym obchodzie.`,
+  ]);
 }
 
 interface Zajete { zdania: Set<string>; otwarcia: Set<string>; zamkniecia: Set<string> }
@@ -393,7 +368,7 @@ function wybierzWolne(pula: string[], ziarno: number, sol: number, zajete: Zajet
   return undefined;
 }
 
-function zlozNotatke(idRof: number, okres: string, wersja: number, tematy: string[], zajete: Zajete): string {
+function zlozNotatke(idRof: number, okres: string, wersja: number, problemy: ProblemObiektu[], zajete: Zajete): string {
   const z = hash(`${idRof}|${okres}|${wersja}`);
   const lokalne = pusteZajete();
   const wziete: string[] = [];
@@ -404,7 +379,7 @@ function zlozNotatke(idRof: number, okres: string, wersja: number, tematy: strin
     zajmij(zd, lokalne);
   };
   dodaj(OTWARCIE, 1);
-  const prefer = tematy.flatMap((t) => PROBLEMOWE[t as RodzajProblemu] ?? []);
+  const prefer = zdaniaProblemow(problemy);
   const reszta = SRODEK;
   for (let i = 0; i < (prefer.length ? 2 : 3); i++) dodaj(prefer.length ? prefer : reszta, 2 + i);
   if (prefer.length) dodaj(reszta, 5);
@@ -456,7 +431,7 @@ export function notatkiMiesiaca(ctx: KontekstGeneratora): NotatkaWidok[] {
       continue;
     }
     const wersja0 = ctx.dane.notatkiGen?.[String(o.idRof)]?.wersja ?? 0;
-    const tem = tematyNotatki(problemyObiektu(ctx, o.idRof));
+    const tem = problemyObiektu(ctx, o.idRof);
     let tekst = '';
     let najlepszy = '';
     let najlepsze = 1;
@@ -528,10 +503,7 @@ function zlozPismo(idRof: number, okres: string, wersja: number, indeks: number,
     return { tekst, otwarcie, uzasadnienie, zakonczenie, doUzupelnienia: true };
   }
   const glowne = problemy.slice(0, 2);
-  const obserwacja = glowne.map((p, i) => {
-    const opis = wybierz(OPIS_PROBLEMU[p.rodzaj], z, i + 1);
-    return `W ${miesiacW(p.okres)} ${opis}.`;
-  }).join(' ');
+  const obserwacja = glowne.map((p) => zdanieProblemu(p, miesiacW(p.okres))).join(' ');
   const rozw = [...new Set(glowne.flatMap((p) => ROZWIAZANIA[p.rodzaj]))].slice(0, 3);
   const propozycja = rozw.length === 1 ? `Proponuję ${rozw[0]}.` : `Proponuję ${rozw.slice(0, -1).join(', ')} oraz ${rozw[rozw.length - 1]}.`;
   const tekst = [otwarcie, obserwacja, uzasadnienie, propozycja, zakonczenie, 'Z poważaniem, kierownik ochrony.'].join(' ');

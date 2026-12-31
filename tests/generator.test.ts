@@ -80,6 +80,23 @@ describe('notatki ze spotkań', () => {
       ankiety: [{ obiekt: 'ALFA LOGISTYKA WARSZAWA ul.TESTOWA 5', typ: 'Kontrola', data: '2026-12-04', od: '09:00', pytanie: 'Czy monitoring CCTV działa?', odpowiedz: 'NIE' }],
     })).find((n) => n.idRof === 1)!;
     expect(zDanymi.tekst.toLowerCase()).toMatch(/monitoring|kamer/);
+    expect(zDanymi.tekst).toContain('nie potwierdziła sprawności monitoringu');
+    const zUwaga = notatkiMiesiaca(ctx({
+      ...pusteDane('2026-12'),
+      ankiety: [{ obiekt: 'ALFA LOGISTYKA WARSZAWA ul.TESTOWA 5', typ: 'Kontrola', data: '2026-12-04', od: '09:00', pytanie: 'Czy monitoring CCTV działa?', odpowiedz: 'NIE', uwagi: 'obraz z kamery przy wjeździe był nieczytelny' }],
+    })).find((n) => n.idRof === 1)!;
+    expect(zUwaga.tekst).toContain('obraz z kamery przy wjeździe był nieczytelny');
+    const pisma = pismaMiesiaca(ctx({
+      ...pusteDane('2026-12'),
+      ankiety: [{ obiekt: 'ALFA LOGISTYKA WARSZAWA ul.TESTOWA 5', typ: 'Kontrola', data: '2026-12-04', od: '09:00', pytanie: 'Czy monitoring CCTV działa?', odpowiedz: 'NIE', uwagi: 'obraz z kamery przy wjeździe był nieczytelny' }],
+      pisma: { idRof: [1, 2, 3] },
+    }));
+    for (const tekst of [zDanymi.tekst, zUwaga.tekst, bez.map((n) => n.tekst).join(' '), ...pisma.map((p) => p.tekst)]) {
+      expect(tekst.toLowerCase()).not.toContain('albo notatki');
+      expect(tekst.toLowerCase()).not.toContain('albo kontrola');
+      expect(tekst.toLowerCase()).not.toContain('w ankiecie albo');
+    }
+    expect(pisma[0].tekst).toContain('obraz z kamery przy wjeździe był nieczytelny');
     const sporad = notatkiMiesiaca({ ...ctx(pusteDane('2026-12')), cfg: { ...cfg, obiekty: cfg.obiekty.map((o) => o.idRof === 2 ? { ...o, status: 'sporadyczny' as const } : { ...o, status: 'staly' as const }) } });
     expect(sporad.some((n) => n.idRof === 2)).toBe(false);
   });
