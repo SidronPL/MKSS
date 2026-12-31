@@ -516,7 +516,8 @@ export interface StanMinGodzin {
   brakuje: number;
 }
 
-export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontroli, nastepny?: DaneKontroli, opcje: OpcjePrzeliczenia = {}): WynikKontroli {
+export function przelicz(daneWe: DaneKontroli, cfg: Config, poprzedni?: DaneKontroli, nastepny?: DaneKontroli, opcje: OpcjePrzeliczenia = {}): WynikKontroli {
+  const dane: DaneKontroli = { ...daneWe, wiersze: daneWe.wiersze.map((w) => ({ ...w, typ: typPoDecyzji(w, daneWe, cfg) })) };
   const alerty: AlertKontroli[] = [];
   const zaliczenia: Zaliczenie[] = [];
   const przypisania = new Map<string, Przypisanie>();
@@ -537,7 +538,7 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
 
   // --- wiersze ERPS → normy (1. dzień następnego miesiąca: przed 7:00 oraz kontynuacja rundy nocnej)
   const pierwszyNast = nastepny ? `${nastepny.okres}-01` : '';
-  const wierszeNorm = [...dane.wiersze, ...(nastepny?.wiersze ?? []).filter((w) => w.data === pierwszyNast)];
+  const wierszeNorm = [...dane.wiersze, ...(nastepny?.wiersze ?? []).filter((w) => w.data === pierwszyNast)].map((w) => ({ ...w, typ: typPoDecyzji(w, dane, cfg) }));
   const datyNocy = datyRundyNocnej(wierszeNorm);
   // wpisy z typem popołudniowej / nocnej, ale poza oknem godzin: jedna pozycja do decyzji na dzień (nie po jednej na obiekt)
   const pozaOknem = new Map<string, { norma: NormaId; data: string; okno: string; typ: string; w: ErpsWiersz[]; obiekty: string[]; idRof?: number; drugi: boolean; wlasny: boolean }>();
@@ -551,7 +552,8 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
     if (!g.obiekty.includes(obiekt)) g.obiekty.push(obiekt);
     pozaOknem.set(k, g);
   };
-  for (const w of wierszeNorm) {
+  for (const w0 of wierszeNorm) {
+    const w = w0;
     const rodzaj = TYP_NORMY[klucz(w.typ)];
     if (!rodzaj) continue;
     const p = przyp(w.obiekt);
@@ -1083,6 +1085,25 @@ export function czasPracy(wiersze: ErpsWiersz[]): CzasDnia[] {
 /** Biuro = typ „Praca w biurze” albo obiekt o nazwie zaczynającej się od „Biuro”. */
 export function czyBiuro(w: Pick<ErpsWiersz, 'obiekt' | 'typ'>): boolean {
   return klucz(w.typ) === klucz('Praca w biurze') || /^biuro\b/.test(klucz(w.obiekt));
+}
+
+const TYP_Z_NORMY: Partial<Record<string, string>> = {
+  rotacja: 'Kontrola rotacji', obserwacja: 'Obserwacja', prowokacja: 'Prowokacja',
+  popoWlasna: 'Kontrola popołudniowa', popoDrugi: 'Kontrola popołudniowa',
+  nocWlasna: 'Kontrola nocna', nocDrugi: 'Kontrola nocna',
+};
+
+/** Typ po decyzji użytkownika i aliasie lokalizacji. */
+export function typPoDecyzji(w: ErpsWiersz, dane: DaneKontroli, cfg: Config): string {
+  const dec = dane.bezTypu?.[`${w.data}|${w.od}|${w.obiekt}`]?.wybor;
+  if (dec === 'praca w biurze') return 'Praca w biurze';
+  if (dec === 'czas prywatny') return 'Czas prywatny';
+  if (dec === 'zwykła wizyta') return w.typ.trim() || 'Kontrola';
+  if (dec && TYP_Z_NORMY[dec]) return TYP_Z_NORMY[dec]!;
+  const alias = cfg.aliasyLokalizacji?.[klucz(w.obiekt)];
+  if (alias === 'biuro') return 'Praca w biurze';
+  if (alias === 'prywatny') return 'Czas prywatny';
+  return w.typ;
 }
 
 // ======================= plan tygodnia =======================

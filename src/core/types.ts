@@ -160,6 +160,10 @@ export interface NotionPracownik {
   obiektGlownyIdRof?: number; // relacja „Obiekt główny” przełożona na Id Rof z konfiguracji
   stanowisko?: string;
   uwagi?: string;
+  /** Termin badania, RRRR-MM-DD. Pole opcjonalne. */
+  badanieDo?: string;
+  /** Termin szkolenia, RRRR-MM-DD. Pole opcjonalne. */
+  szkolenieDo?: string;
   rozmiary?: RozmiaryOsoby;
   kluczEdycji?: string; // klucz nakładki lokalnych edycji (ustawiany przy odczycie)
   edytowano?: string[]; // pola zmienione w aplikacji (ustawiane przy odczycie)

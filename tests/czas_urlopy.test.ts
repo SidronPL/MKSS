@@ -97,6 +97,28 @@ describe('runda mieszana', () => {
     expect(r.normy.find((n) => n.norma.id === 'nocWlasna')!.pozycje.some((p) => p.status === 'do_decyzji')).toBe(true);
   });
 
+  it('decyzja bez typu przenosi wiersz na normę i do biura', () => {
+    const wiersz = { idx: 1, obiekt: 'ALFA LOGISTYKA TESTOWA 5', typ: '', inspektor: 'Inspektor Testowy', data: '2026-12-10', od: '10:00', do: '10:40', minuty: 40, lokalizacjaZgodna: 'TAK' };
+    const norma = przelicz({ ...pusteDane('2026-12'), wiersze: [wiersz], bezTypu: { '2026-12-10|10:00|ALFA LOGISTYKA TESTOWA 5': { wybor: 'rotacja' } } }, cfg);
+    expect(norma.normy.find((n) => n.norma.id === 'rotacja')!.wykonano).toBe(1);
+    const biuro = przelicz({ ...pusteDane('2026-12'), wiersze: [wiersz], bezTypu: { '2026-12-10|10:00|ALFA LOGISTYKA TESTOWA 5': { wybor: 'praca w biurze' } } }, cfg);
+    expect(biuro.czas[0].minutyBiuro).toBe(40);
+    expect(biuro.czas[0].minutyNaObiektach).toBe(0);
+  });
+
+  it('wybór przejazdu zmienia sumę dnia i ocenę odpracowania', () => {
+    const rows = [
+      w('ALFA', 'Kontrola', '2026-12-08', '08:00', '09:00'),
+      w('KONWOJ TEST', 'Konwój', '2026-12-08', '09:30', '10:30'),
+      w('BETA', 'Kontrola', '2026-12-08', '11:00', '11:20'),
+    ];
+    const bez = dniPracy(rows)[0].sumaMin;
+    const zNie = dniPracy(rows, undefined, { '2026-12-08|09:30|konwoj test': { przed: 'nie', po: 'nie' } })[0].sumaMin;
+    expect(zNie).toBeLessThan(bez);
+    const przyp = przypadkiCzasu(rows, undefined, { '2026-12-08|09:30|konwoj test': { przed: 'zadanie', po: 'zadanie' } });
+    expect(przyp[0].odrobione).toBe(true);
+  });
+
   it('dowóz pracownika na obcym punkcie nie psuje własnej nocki', () => {
     const r = przelicz({
       ...pusteDane('2026-12'),

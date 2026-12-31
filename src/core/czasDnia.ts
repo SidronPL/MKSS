@@ -41,7 +41,7 @@ function prywatny(w: ErpsWiersz, aliasy?: Record<string, 'biuro' | 'prywatny'>):
   return a === 'prywatny' || klucz(w.typ).includes('prywat');
 }
 
-export function dniPracy(wiersze: ErpsWiersz[], aliasy?: Record<string, 'biuro' | 'prywatny'>): DzienPracy[] {
+export function dniPracy(wiersze: ErpsWiersz[], aliasy?: Record<string, 'biuro' | 'prywatny'>, przejazdy?: Record<string, WyborPrzejazdu>): DzienPracy[] {
   const dni = new Map<string, ErpsWiersz[]>();
   for (const w of wiersze) {
     const data = dataRozliczenia(w.data, w.od);
@@ -70,7 +70,19 @@ export function dniPracy(wiersze: ErpsWiersz[], aliasy?: Record<string, 'biuro' 
       else { obiektyMin += w.minuty; if (!wizyty.includes(w.obiekt)) wizyty.push(w.obiekt); }
     }
     const rozpietosc = Math.max(0, koniec - start);
-    const przejazdyMin = Math.max(0, rozpietosc - obiektyMin - biuroMin - prywatMin);
+    let przejazdyMin = Math.max(0, rozpietosc - obiektyMin - biuroMin - prywatMin);
+    for (const w of rows) {
+      const id = `${w.data}|${w.od}|${klucz(w.obiekt)}`;
+      const wybor = przejazdy?.[id];
+      if (!wybor) continue;
+      const idxW = rows.indexOf(w);
+      const pop = rows[idxW - 1];
+      const nast = rows[idxW + 1];
+      const przed = pop ? Math.max(0, naMinuty(w.od) - naMinuty(pop.do)) : 0;
+      const po = nast ? Math.max(0, naMinuty(nast.od) - naMinuty(w.do)) : 0;
+      if (wybor.przed === 'nie') przejazdyMin = Math.max(0, przejazdyMin - przed);
+      if (wybor.po === 'nie') przejazdyMin = Math.max(0, przejazdyMin - po);
+    }
     let sumaMin = obiektyMin + biuroMin + przejazdyMin;
     let opis = 'dzień zwykły';
     if (zMarszu) {
@@ -89,7 +101,7 @@ export function dniPracy(wiersze: ErpsWiersz[], aliasy?: Record<string, 'biuro' 
   });
 }
 
-export function przypadkiCzasu(wiersze: ErpsWiersz[], aliasy?: Record<string, 'biuro' | 'prywatny'>): PrzypadekCzasu[] {
+export function przypadkiCzasu(wiersze: ErpsWiersz[], aliasy?: Record<string, 'biuro' | 'prywatny'>, przejazdy?: Record<string, WyborPrzejazdu>): PrzypadekCzasu[] {
   const out: PrzypadekCzasu[] = [];
   for (const w of wiersze) {
     const k = klucz(w.typ);
@@ -101,7 +113,13 @@ export function przypadkiCzasu(wiersze: ErpsWiersz[], aliasy?: Record<string, 'b
       const dx = dataRozliczenia(x.data, x.od);
       return (dx === data || dx === nastepny) && x !== w && !prywatny(x, aliasy) && !klucz(x.typ).includes('konwoj');
     });
-    const odrobioneMin = pozniej.reduce((s, x) => s + x.minuty, 0);
+    const wybor = przejazdy?.[`${w.data}|${w.od}|${klucz(w.obiekt)}`];
+    const dzien = wiersze.filter((x) => dataRozliczenia(x.data, x.od) === data).sort((a, b) => naMinuty(a.od) - naMinuty(b.od));
+    const idxW = dzien.indexOf(w);
+    const przed = idxW > 0 ? Math.max(0, naMinuty(w.od) - naMinuty(dzien[idxW - 1].do)) : 0;
+    const po = idxW >= 0 && dzien[idxW + 1] ? Math.max(0, naMinuty(dzien[idxW + 1].od) - naMinuty(w.do)) : 0;
+    const dojazd = (wybor?.przed === 'zadanie' || wybor?.przed === 'prywatny' ? przed : 0) + (wybor?.po === 'zadanie' || wybor?.po === 'prywatny' ? po : 0);
+    const odrobioneMin = pozniej.reduce((s, x) => s + x.minuty, 0) + dojazd;
     out.push({
       id: `${w.data}|${w.od}|${klucz(w.obiekt)}`,
       data, rodzaj, opis: `${w.obiekt} ${w.od}-${w.do}`, minuty: w.minuty,

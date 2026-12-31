@@ -5,7 +5,7 @@ import { dniPracy, przypadkiCzasu } from '../core/czasDnia';
 import { stanUrlopu } from '../core/urlopy';
 import { alertyPrzedWyplata } from '../core/alertyRof';
 import { trendObsady, historiaPomocnikow } from '../core/obsada';
-import { tekstZestawienia } from '../core/kontrole';
+import { tekstZestawienia, typPoDecyzji } from '../core/kontrole';
 import type { Config } from '../core/types';
 
 const dm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
@@ -25,6 +25,18 @@ export function WyborObiektu({ obiekty, value, onChange }: { obiekty: { id: stri
   );
 }
 
+function TerminyKadr({ dzis }: { dzis: string }) {
+  const [poz, setPoz] = useState<{ nazwa: string; termin: string }[]>([]);
+  useEffect(() => {
+    stan.wczytajNotion().then((ludzie) => setPoz(ludzie.flatMap((n) => [
+      n.badanieDo ? [{ nazwa: `Badanie: ${n.nazwa}`, termin: n.badanieDo }] : [],
+      n.szkolenieDo ? [{ nazwa: `Szkolenie: ${n.nazwa}`, termin: n.szkolenieDo }] : [],
+    ]).flat()));
+  }, []);
+  if (!poz.length) return <p class="drobny">Brak terminów badań i szkoleń na kartach pracowników.</p>;
+  return <>{poz.map((p) => <p class={p.termin < dzis ? 'czerwony' : 'drobny'}>{p.nazwa}: {dm(p.termin)} - {p.termin < dzis ? 'po terminie' : 'zbliża się'}</p>)}</>;
+}
+
 export function KalendarzTerminow({ m }: { m: MiesiacKontroli }) {
   const dzis = new Date();
   const dzisS = `${dzis.getFullYear()}-${String(dzis.getMonth() + 1).padStart(2, '0')}-${String(dzis.getDate()).padStart(2, '0')}`;
@@ -37,7 +49,7 @@ export function KalendarzTerminow({ m }: { m: MiesiacKontroli }) {
     <div class="karta">
       <h3>Kalendarz terminów</h3>
       {pozycje.map((p) => <p class={p.stan === 'po terminie' ? 'czerwony' : 'drobny'}>{p.nazwa}: {dm(p.termin)} - {p.stan}</p>)}
-      <p class="drobny">Badania i szkolenia pracowników są na kartach kadry i w alertach ROF.</p>
+      <TerminyKadr dzis={dzisS} />
     </div>
   );
 }
@@ -68,8 +80,9 @@ export function RaportMiesiaca({ m }: { m: MiesiacKontroli }) {
 }
 
 export function CzasDniaWidok({ m, odswiez }: { m: MiesiacKontroli; odswiez: () => void }) {
-  const dni = dniPracy(m.dane.wiersze, m.config.aliasyLokalizacji);
-  const przypadki = przypadkiCzasu(m.dane.wiersze, m.config.aliasyLokalizacji);
+  const wiersze = m.dane.wiersze.map((w) => ({ ...w, typ: typPoDecyzji(w, m.dane, m.config) }));
+  const dni = dniPracy(wiersze, m.config.aliasyLokalizacji, m.dane.przejazdy);
+  const przypadki = przypadkiCzasu(wiersze, m.config.aliasyLokalizacji, m.dane.przejazdy);
   if (!dni.length) return <div class="karta">Brak danych ERPS w tym miesiącu.</div>;
   return (
     <>
@@ -131,9 +144,17 @@ export function BezTypu({ m, odswiez }: { m: MiesiacKontroli; odswiez: () => voi
           <div class="wpis">
             <div>{dm(w.data)} {w.od} · {w.obiekt}{dec ? ` · ${dec.wybor}` : ''}</div>
             {!dec && <div class="rzad">
-              {['zwykła wizyta', 'praca w biurze', 'czas prywatny', 'norma'].map((wybor) => (
+              {['zwykła wizyta', 'praca w biurze', 'czas prywatny'].map((wybor) => (
                 <button class="przycisk maly" onClick={() => stan.zapiszKontrole({ ...m.dane, bezTypu: { ...m.dane.bezTypu, [id]: { wybor } } }).then(odswiez)}>{wybor}</button>
               ))}
+              <select onChange={(e) => { const wybor = (e.target as HTMLSelectElement).value; if (wybor) stan.zapiszKontrole({ ...m.dane, bezTypu: { ...m.dane.bezTypu, [id]: { wybor } } }).then(odswiez); }}>
+                <option value="">norma…</option>
+                <option value="rotacja">rotacja</option>
+                <option value="obserwacja">obserwacja</option>
+                <option value="prowokacja">prowokacja</option>
+                <option value="popoWlasna">popołudniówka własna</option>
+                <option value="nocWlasna">nocka własna</option>
+              </select>
             </div>}
           </div>
         );
@@ -155,7 +176,8 @@ export function TrendObsady({ idRof, okresy }: { idRof: number; okresy: string[]
   const [opis, setOpis] = useState<string[]>([]);
   useEffect(() => {
     const lista = [...okresy].sort().slice(-6);
-    Promise.all(lista.map(async (o) => ({ okres: o, rows: await stan.wczytajRofOkres(o) }))).then((m) => {
+    Promise.all(lista.map(async (o) => ({ okres: o, rows: await stan.wczytajRofOkres(o) }))).then((wszystkie) => {
+      const m = wszystkie.filter((x) => x.rows.length);
       const t = trendObsady(idRof, m);
       const h = historiaPomocnikow(idRof, m);
       setOpis([

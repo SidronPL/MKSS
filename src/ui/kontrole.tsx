@@ -59,6 +59,9 @@ export function Kontrole(ctx: Ctx) {
   const [okresy, setOkresy] = useState<string[]>([]);
   const [m, setM] = useState<MiesiacKontroli | undefined>();
   const [widok, setWidok] = useState<Widok>('gdzie');
+  useEffect(() => {
+    if (ctx.widokKontroli) setWidok(ctx.widokKontroli as Widok);
+  }, [ctx.widokKontroli, ctx.obiektWidoku]);
   const [wersja, setWersja] = useState(0);
   const [sprawy, setSprawy] = useState<Sprawa[]>([]);
   const [mag, setMag] = useState<MagazynDane>(pustyMagazyn());
@@ -133,7 +136,7 @@ export function Kontrole(ctx: Ctx) {
       {widok === 'plan' && <Plan ctx={ctx} m={m} sp={sp} mag={mag} />}
       {widok === 'czas' && <><CzasDniaWidok m={m} odswiez={odswiez} /><AliasLokalizacji cfg={m.config} zapisz={(c) => stan.zapiszConfig(c).then(odswiez)} /><Czas m={m} /></>}
       {widok === 'raport' && <RaportMiesiaca m={m} />}
-      {widok === 'statystyki' && <Statystyki okres={okres} okresy={okresy} wersja={wersja} />}
+      {widok === 'statystyki' && <Statystyki okres={okres} okresy={okresy} wersja={wersja} obiektStart={ctx.obiektWidoku} />}
       {widok === 'historia' && <Historia okresy={okresy} wersja={wersja} wybierz={(o) => { setOkres(o); setWidok('normy'); }} />}
       </>}
       <div class="karta">
@@ -586,10 +589,7 @@ export function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; od
             <button onClick={() => przypisz([a.nazwaErps!], 'obcy')}>Obcy (inny kierownik)</button>
             <button onClick={() => przypisz([a.nazwaErps!], 'inne')}>Nieobiektowe</button>
           </div>
-          <select onChange={(e) => { const v = (e.target as HTMLSelectElement).value; if (v) przypisz([a.nazwaErps!], 'moj', () => Number(v)); }}>
-            <option value="">Mój obiekt…</option>
-            {moje.map((o) => <option value={o.idRof}>{o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? o.idRof}</option>)}
-          </select>
+          <WyborObiektu value="" onChange={(v) => { if (v) przypisz([a.nazwaErps!], 'moj', () => Number(v)); }} obiekty={moje.map((o) => ({ id: String(o.idRof), nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) }))} />
         </div>
       ))}
 
@@ -816,12 +816,12 @@ function Slupki({ tytul, wiersze, fmt }: { tytul: string; wiersze: { etykieta: s
   );
 }
 
-function Statystyki({ okres, okresy, wersja }: { okres: string; okresy: string[]; wersja: number }) {
+function Statystyki({ okres, okresy, wersja, obiektStart }: { okres: string; okresy: string[]; wersja: number; obiektStart?: number }) {
   const [ms, setMs] = useState<MiesiacKontroli[] | undefined>();
   const [baza, setBaza] = useState<string>('');
   const [zakres, setZakres] = useState<'caly' | 'doDnia' | ''>('');
   const [filtr, setFiltr] = useState<FiltrKat>('moj');
-  const [obiekt, setObiekt] = useState<string | undefined>();
+  const [obiekt, setObiekt] = useState<string | undefined>(obiektStart ? `moj:${obiektStart}` : undefined);
 
   useEffect(() => {
     const lista = [...new Set([...okresy, okres])].sort();
@@ -1015,12 +1015,7 @@ export function FormularzSprawy({ ctx, cfg, sp, idRof, rodzajStart, gotowe }: { 
       <p><b>Nowa sprawa</b></p>
       {idRof === undefined && (
         <label>Obiekt
-          <select value={obiekt} onChange={(e) => setObiekt((e.target as HTMLSelectElement).value)}>
-            <option value="">— ogólna (bez obiektu) —</option>
-            <optgroup label="Moje">{cfg.obiekty.filter((o) => o.status !== 'nieaktywny').map((o) => <option value={String(o.idRof)}>{o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? o.idRof}</option>)}</optgroup>
-            {cfg.obiektyDrugi.length > 0 && <optgroup label={DK()}>{cfg.obiektyDrugi.map((o) => <option value={String(o.idRof)}>{o.nazwa}</option>)}</optgroup>}
-            <option value="inne">inny (wpisz)…</option>
-          </select>
+          <WyborObiektu value={obiekt} onChange={setObiekt} obiekty={[...cfg.obiekty.filter((o) => o.status !== 'nieaktywny').map((o) => ({ id: String(o.idRof), nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) })), ...cfg.obiektyDrugi.map((o) => ({ id: String(o.idRof), nazwa: o.nazwa })), { id: 'inne', nazwa: 'inny obiekt' }]} />
         </label>
       )}
       {(obiekt === 'inne' || (obiekt === '' && idRof === undefined)) && <label>{obiekt === 'inne' ? 'Nazwa obiektu' : 'Etykieta (opcjonalnie)'}<input value={tekstObiektu} onInput={(e) => setTekstObiektu((e.target as HTMLInputElement).value)} /></label>}

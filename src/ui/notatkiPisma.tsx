@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import type { MiesiacKontroli } from '../store/stan';
 import * as stan from '../store/stan';
 import { MIN_ZNAKOW } from '../core/generator';
+import { WyborObiektu } from './miesiacPlus';
 import type { Ctx } from './App';
 
 const dm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
@@ -88,13 +89,12 @@ export function PismaNorma({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; 
             {p.podobne && <p class="zolty">Około 80% treści powtarza się względem: {p.podobne}. To tylko ostrzeżenie.</p>}
             <div class="drobny">{p.wyslane ? `wysłane ${dm(p.wyslane)}` : 'niewysłane'}</div>
             <label>Obiekt
-              <select value={p.idRof} onChange={(e) => {
-                const id = Number((e.target as HTMLSelectElement).value);
+              <WyborObiektu value={String(p.idRof)} onChange={(v) => {
+                const id = Number(v);
+                if (!id) return;
                 const ids = m.wynik.pisma.map((x) => (x.idRof === p.idRof ? id : x.idRof));
                 zapisz({ idRof: ids, wyslane: m.dane.pisma?.wyslane, kopiaSzefa: m.dane.pisma?.kopiaSzefa, wersje: m.dane.pisma?.wersje, teksty: m.dane.pisma?.teksty });
-              }}>
-                {m.config.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj').map((o) => <option value={o.idRof}>{o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? o.idRof}</option>)}
-              </select>
+              }} obiekty={m.config.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj').map((o) => ({ id: String(o.idRof), nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) }))} />
             </label>
           </div>
           <div class="rzad">

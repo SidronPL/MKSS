@@ -172,8 +172,10 @@ export function PanelObiektu({ ctx, m, sp, idRof, okresy }: { ctx: Ctx; m: Miesi
         <p class="drobny">Stuknij nazwisko – otworzy się karta w Kadrze (z przyciskiem powrotu tutaj).</p>
       </div>
       <div class="rzad">
-        <button class="przycisk maly" onClick={() => ctx.ustawPanel(undefined)}>Statystyki</button>
-        <button class="przycisk maly" onClick={() => ctx.ustawPanel(undefined)}>Notatki</button>
+        <button class="przycisk maly" onClick={() => ctx.otworzKontrole('statystyki', idRof)}>Statystyki</button>
+        <button class="przycisk maly" onClick={() => ctx.otworzKontrole('notatki', idRof)}>Notatki</button>
+        <button class="przycisk maly" onClick={() => ctx.otworzKontrole('sprawy', idRof)}>Sprawy</button>
+        <button class="przycisk maly" onClick={() => ctx.otworzPracownika()}>Pracownicy</button>
       </div>
       <TrendObsady idRof={idRof} okresy={okresy} />
       <ChecklistaDokumentow m={m} idRof={idRof} odswiez={odswiez} />
