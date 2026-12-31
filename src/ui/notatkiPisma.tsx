@@ -15,7 +15,7 @@ async function kopiuj(tekst: string, ctx: Ctx) {
 export function NotatkiSpotkan({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: () => void }) {
   const [edyt, setEdyt] = useState<number | undefined>();
   const [tekst, setTekst] = useState('');
-  if (!m.wynik.notatkiSpotkan.length) return <div class="karta">Brak własnych aktywnych obiektów. Zaimportuj konfigurację.</div>;
+  if (!m.wynik.notatkiSpotkan.length) return <div class="karta">{m.config.obiekty.length ? 'Układam notatki…' : 'Brak własnych aktywnych obiektów. Zaimportuj konfigurację.'}</div>;
   return (
     <>
       <p class="drobny">Notatka z ERPS zastępuje propozycję. Propozycja ma zwykle ok. 400-480 znaków, minimum 350. Generator działa lokalnie.</p>

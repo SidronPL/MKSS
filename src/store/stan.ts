@@ -282,7 +282,13 @@ export interface Miesiac {
   decyzje: Decyzje;
 }
 
+const cacheMiesiaca = new Map<string, { gen: number; wynik: Miesiac }>();
+const cacheKontroli = new Map<string, { gen: number; wynik: MiesiacKontroli }>();
+
 export async function przelicz(okres: string): Promise<Miesiac | undefined> {
+  const gen = db.generacjaDanych();
+  const hit = cacheMiesiaca.get(okres);
+  if (hit && hit.gen === gen) return hit.wynik;
   const imp = await db.wczytaj<ImportRof>(`rof:${okres}`);
   if (!imp) return undefined;
   const config = await wczytajConfig();
@@ -291,11 +297,15 @@ export async function przelicz(okres: string): Promise<Miesiac | undefined> {
   for (const b of imp.bledyKomorek) {
     analiza.alerty.push({ id: `BLAD_KOMORKI:${okres}:${b.wiersz}:${b.kolumna}`, kod: 'BLAD_KOMORKI', poziom: 'krytyczny', blokujeWykazy: true, wiersze: [b.wiersz], opis: `Wiersz ${b.wiersz}, kolumna „${b.kolumna}”: wartość „${b.wartosc}” nie jest liczbą.` });
   }
-  await db.zapisz(`snapshot:${okres}`, snapshot(analiza));
+  const snap = snapshot(analiza);
+  const stary = await db.wczytaj<Snapshot>(`snapshot:${okres}`);
+  if (JSON.stringify(stary) !== JSON.stringify(snap)) await db.zapisz(`snapshot:${okres}`, snap);
   const notion = await wczytajNotion();
   const nazwaOb = (id?: number) => (id === undefined ? '?' : analiza.obiekty.find((o) => o.idRof === id)?.nazwaKrotka ?? config.obiekty.find((o) => o.idRof === id)?.nazwaNotion ?? String(id));
   analiza.alerty.push(...rozbieznosciNotion(analiza, notion, config, nazwaOb));
-  return { okres, import: imp, analiza, config, notion, notionObiekty: await wczytajNotionObiekty(), decyzje: await wczytajDecyzje() };
+  const wynik = { okres, import: imp, analiza, config, notion, notionObiekty: await wczytajNotionObiekty(), decyzje: await wczytajDecyzje() };
+  cacheMiesiaca.set(okres, { gen: db.generacjaDanych(), wynik });
+  return wynik;
 }
 
 async function poprzedniSnapshot(okres: string): Promise<Snapshot | undefined> {
@@ -426,7 +436,12 @@ export async function zapiszKonwoje(l: Konwoj[]): Promise<void> {
   await db.zapisz('konwoje', [...l].sort((a, b) => a.data.localeCompare(b.data) || a.id.localeCompare(b.id)));
 }
 
-export async function przeliczKontroleMiesiaca(okres: string): Promise<MiesiacKontroli> {
+export async function przeliczKontroleMiesiaca(okres: string, opcje: { generator?: boolean } = {}): Promise<MiesiacKontroli> {
+  const zGen = opcje.generator !== false;
+  const klucz = `${okres}|${zGen ? 1 : 0}`;
+  const gen = db.generacjaDanych();
+  const hit = cacheKontroli.get(klucz) ?? (zGen ? undefined : cacheKontroli.get(`${okres}|1`));
+  if (hit && hit.gen === gen) return hit.wynik;
   const config = await wczytajConfig();
   const dane = await wczytajKontrole(okres);
   const pop = await db.wczytaj<DaneKontroli>(`kontrole:${okresPoprzedni(okres)}`);
@@ -448,10 +463,12 @@ export async function przeliczKontroleMiesiaca(okres: string): Promise<MiesiacKo
   }
   const rofImp = await db.wczytaj<ImportRof>(`rof:${okres}`);
   const karty = await wczytajNotionObiekty();
-  return {
+  const wynik: MiesiacKontroli = {
     okres, dane, config, poprzedni, nieobecnosci, obecnosc: ob, cele, celeObiektow: celeOb, konwoje,
-    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, { ...(cele.korekta ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}), odpuszczeniaNaObiekt: celeOb.naObiekt, konwoje, dzis, poprzednie, rofWiersze: rofImp?.rows, karty }),
+    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, { ...(cele.korekta ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}), odpuszczeniaNaObiekt: celeOb.naObiekt, konwoje, dzis, poprzednie, rofWiersze: rofImp?.rows, karty, generator: zGen }),
   };
+  cacheKontroli.set(klucz, { gen: db.generacjaDanych(), wynik });
+  return wynik;
 }
 
 export function okresNastepny(okres: string): string {

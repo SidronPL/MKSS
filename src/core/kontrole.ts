@@ -214,7 +214,19 @@ export function kluczAliasu(nazwaErps: string): string {
  * 3) wspólne znaczące słowo z nazwą/adresem obiektu drugiego kierownika → propozycja do zatwierdzenia,
  * 4) brak.
  */
+const pamiecPrzypisan = new WeakMap<Config, Map<string, Przypisanie>>();
+
 export function przypiszObiekt(nazwaErps: string, cfg: Config): Przypisanie {
+  let mapa = pamiecPrzypisan.get(cfg);
+  if (!mapa) { mapa = new Map(); pamiecPrzypisan.set(cfg, mapa); }
+  const hit = mapa.get(nazwaErps);
+  if (hit) return hit;
+  const wynik = przypiszObiektBezPamieci(nazwaErps, cfg);
+  mapa.set(nazwaErps, wynik);
+  return wynik;
+}
+
+function przypiszObiektBezPamieci(nazwaErps: string, cfg: Config): Przypisanie {
   const a: AliasErps | undefined = cfg.aliasyErps?.[kluczAliasu(nazwaErps)];
   if (a) return { kat: a.kat, idRof: a.idRof, pewnosc: 'reczne', powod: 'zatwierdzone ręcznie' };
   const t = tokeny(nazwaErps).sort().join(' ');
@@ -467,6 +479,8 @@ export interface OpcjePrzeliczenia {
   poprzednie?: DaneKontroli[];
   rofWiersze?: import('./types').RofRow[];
   karty?: import('./types').NotionObiekt[];
+  /** false = nie generuj notatek i pism (ekran główny). Brak = generuj, jak dotychczas. */
+  generator?: boolean;
 }
 
 export interface StanRof {
@@ -757,7 +771,7 @@ export function przelicz(daneWe: DaneKontroli, cfg: Config, poprzedni?: DaneKont
   const pokrycie = pokrycieObiektow(wierszeNorm, cfg, dane.okres, przyp);
   const minGodzin = stanMinGodzin(wierszeNorm, cfg, dane.okres, przyp);
   const ctxGen = { cfg, okres: dane.okres, dane, poprzednie: opcje.poprzednie ?? (poprzedni ? [poprzedni] : []), rof: opcje.rofWiersze, karty: opcje.karty };
-  const notatkiSpotkan = notatkiMiesiaca(ctxGen);
+  const notatkiSpotkan = opcje.generator === false ? [] : notatkiMiesiaca(ctxGen);
   const pisma = pismaMiesiaca(ctxGen);
   const wyslane = pisma.filter((p) => p.wyslane).length;
   const normaPism = normy.find((n) => n.norma.id === 'pisma');

@@ -185,16 +185,33 @@ function hash(s: string): number {
 function wybierz<T>(pula: T[], ziarno: number, sol: number): T {
   return pula[(ziarno + sol * 17) % pula.length];
 }
+const pamiecTokenow = new Map<string, string[]>();
 function tokeny(s: string): string[] {
-  return klucz(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  const hit = pamiecTokenow.get(s);
+  if (hit) return hit;
+  const wynik = klucz(s).replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  if (pamiecTokenow.size > 8000) pamiecTokenow.clear();
+  pamiecTokenow.set(s, wynik);
+  return wynik;
 }
+const pamiecSlow = new Map<string, string[]>();
 function slowa(s: string): string[] {
-  return tokeny(s).filter((w) => w.length > 2);
+  const hit = pamiecSlow.get(s);
+  if (hit) return hit;
+  const wynik = tokeny(s).filter((w) => w.length > 2);
+  if (pamiecSlow.size > 8000) pamiecSlow.clear();
+  pamiecSlow.set(s, wynik);
+  return wynik;
 }
+const pamiecTrojek = new Map<string, Set<string>>();
 function zbiorTrojek(s: string): Set<string> {
+  const hit = pamiecTrojek.get(s);
+  if (hit) return hit;
   const w = slowa(s);
   const set = new Set<string>();
   for (let i = 0; i + 2 < w.length; i++) set.add(`${w[i]} ${w[i + 1]} ${w[i + 2]}`);
+  if (pamiecTrojek.size > 4000) pamiecTrojek.clear();
+  pamiecTrojek.set(s, set);
   return set;
 }
 /** Jaka część ciągów z `a` występuje też w `b`. Ostrzeżenie od 80%. */
@@ -206,13 +223,7 @@ export function udzialPowtorzen(a: string, b: string): number {
   return wsp / A.size;
 }
 export function podobienstwo(a: string, b: string): number {
-  const trojki = (s: string) => {
-    const w = slowa(s);
-    const set = new Set<string>();
-    for (let i = 0; i + 2 < w.length; i++) set.add(`${w[i]} ${w[i + 1]} ${w[i + 2]}`);
-    return set;
-  };
-  const A = trojki(a), B = trojki(b);
+  const A = zbiorTrojek(a), B = zbiorTrojek(b);
   if (!A.size || !B.size) return 0;
   let wsp = 0;
   for (const x of A) if (B.has(x)) wsp++;
@@ -242,19 +253,22 @@ export interface KontekstGeneratora {
   karty?: NotionObiekt[];
 }
 
+function idZAnkiety(nazwa: string, cfg: Config): number | undefined {
+  const p = przypiszObiekt(nazwa, cfg);
+  return (p.pewnosc === 'auto' || p.pewnosc === 'reczne') ? p.idRof : undefined;
+}
+
 function ankietyObiektu(miesiace: DaneKontroli[], cfg: Config, idRof: number): ErpsAnkieta[] {
   const out: ErpsAnkieta[] = [];
   for (const d of miesiace) for (const a of d.ankiety ?? []) {
-    const p = przypiszObiekt(a.obiekt, cfg);
-    if ((p.pewnosc === 'auto' || p.pewnosc === 'reczne') && p.idRof === idRof) out.push(a);
+    if (idZAnkiety(a.obiekt, cfg) === idRof) out.push(a);
   }
   return out;
 }
 
 function notatkaErps(dane: DaneKontroli, cfg: Config, idRof: number): { tekst: string; data: string } | undefined {
   const traf = (dane.ankiety ?? []).filter((a) => {
-    const p = przypiszObiekt(a.obiekt, cfg);
-    return (p.pewnosc === 'auto' || p.pewnosc === 'reczne') && p.idRof === idRof
+    return idZAnkiety(a.obiekt, cfg) === idRof
       && klucz(a.typ) === klucz('Spotkanie z klientem')
       && klucz(a.pytanie).includes(klucz('podsumowanie'))
       && (a.uwagi ?? '').trim();
@@ -347,17 +361,26 @@ interface Zajete { zdania: Set<string>; otwarcia: Set<string>; zamkniecia: Set<s
 function pusteZajete(): Zajete {
   return { zdania: new Set(), otwarcia: new Set(), zamkniecia: new Set() };
 }
+const pamiecZdan = new Map<string, { k: string; o: string; z: string }>();
+function opisZdania(zdanie: string): { k: string; o: string; z: string } {
+  const hit = pamiecZdan.get(zdanie);
+  if (hit) return hit;
+  const opis = { k: kluczZdania(zdanie), o: trojkaOtwarcia(zdanie), z: trojkaZamkniecia(zdanie) };
+  if (pamiecZdan.size > 8000) pamiecZdan.clear();
+  pamiecZdan.set(zdanie, opis);
+  return opis;
+}
 function wolneZdanie(zdanie: string, zajete: Zajete): boolean {
-  const k = kluczZdania(zdanie);
+  const { k, o, z } = opisZdania(zdanie);
   if (!k || zajete.zdania.has(k)) return false;
-  const o = trojkaOtwarcia(zdanie), z = trojkaZamkniecia(zdanie);
   return !zajete.otwarcia.has(o) && !zajete.zamkniecia.has(z);
 }
 function zajmij(tekst: string, zajete: Zajete) {
   for (const z of zdaniaTekstu(tekst)) {
-    zajete.zdania.add(kluczZdania(z));
-    zajete.otwarcia.add(trojkaOtwarcia(z));
-    zajete.zamkniecia.add(trojkaZamkniecia(z));
+    const opis = opisZdania(z);
+    zajete.zdania.add(opis.k);
+    zajete.otwarcia.add(opis.o);
+    zajete.zamkniecia.add(opis.z);
   }
 }
 function wybierzWolne(pula: string[], ziarno: number, sol: number, zajete: Zajete, lokalne: Zajete): string | undefined {

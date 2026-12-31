@@ -74,8 +74,8 @@ export function Kontrole(ctx: Ctx) {
     });
     stan.wczytajSprawy().then(setSprawy);
     stan.wczytajMagazyn().then(setMag);
-    stan.przeliczKontroleMiesiaca(okres).then(setM).catch((e) => ctx.setKomunikat(String(e?.message ?? e)));
-  }, [okres, wersja, ctx.wersja]);
+    stan.przeliczKontroleMiesiaca(okres, { generator: widok === 'notatki' }).then(setM).catch((e) => ctx.setKomunikat(String(e?.message ?? e)));
+  }, [okres, wersja, ctx.wersja, widok]);
 
   if (!m) return <div class="karta">…</div>;
   const w = m.wynik;
@@ -755,7 +755,7 @@ interface WierszHistorii {
 function Historia({ okresy, wersja, wybierz }: { okresy: string[]; wersja: number; wybierz: (o: string) => void }) {
   const [wiersze, setWiersze] = useState<WierszHistorii[] | undefined>();
   useEffect(() => {
-    Promise.all(okresy.map((o) => stan.przeliczKontroleMiesiaca(o))).then((ms) =>
+    Promise.all(okresy.map((o) => stan.przeliczKontroleMiesiaca(o, { generator: false }))).then((ms) =>
       setWiersze(ms.map(({ okres, wynik, dane }) => ({
         okres,
         normy: `${wynik.podsumowanie.normyWykonane}/${wynik.podsumowanie.normyCel}`,
@@ -825,7 +825,7 @@ function Statystyki({ okres, okresy, wersja, obiektStart }: { okres: string; okr
 
   useEffect(() => {
     const lista = [...new Set([...okresy, okres])].sort();
-    Promise.all(lista.map((o) => stan.przeliczKontroleMiesiaca(o))).then(setMs);
+    Promise.all(lista.map((o) => stan.przeliczKontroleMiesiaca(o, { generator: false }))).then(setMs);
   }, [okresy.join(','), okres, wersja]);
 
   if (!ms) return <div class="karta">…</div>;

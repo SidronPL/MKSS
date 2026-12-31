@@ -34,6 +34,17 @@ interface Meta {
 
 let db: IDBPDatabase | undefined;
 let klucz: CryptoKey | undefined;
+/** Odszyfrowane rekordy bieżącej sesji. Zapis i blokada unieważniają wpis. */
+const pamiec = new Map<string, unknown>();
+let generacja = 0;
+
+export function generacjaDanych(): number {
+  return generacja;
+}
+
+function zapamietaj(k: string, wartosc: unknown): void {
+  pamiec.set(k, wartosc === undefined ? undefined : structuredClone(wartosc));
+}
 
 async function baza(): Promise<IDBPDatabase> {
   db ??= await openDB(NAZWA, WERSJA, {
@@ -94,11 +105,15 @@ export async function zmienHaslo(stare: string, nowe: string): Promise<boolean> 
   await tx.objectStore(META).put(nowaMeta, 'meta');
   await tx.done;
   klucz = kNowy;
+  pamiec.clear();
+  generacja++;
   return true;
 }
 
 export function zablokuj(): void {
   klucz = undefined;
+  pamiec.clear();
+  generacja++;
 }
 
 export function odblokowane(): boolean {
@@ -108,16 +123,26 @@ export function odblokowane(): boolean {
 export async function zapisz(k: KluczDanych, wartosc: unknown): Promise<void> {
   if (!klucz) throw new Error('Aplikacja zablokowana');
   await (await baza()).put(MAGAZYN, await szyfruj(klucz, wartosc), k);
+  zapamietaj(k, wartosc);
+  generacja++;
 }
 
 export async function wczytaj<T>(k: KluczDanych): Promise<T | undefined> {
   if (!klucz) throw new Error('Aplikacja zablokowana');
+  if (pamiec.has(k)) {
+    const v = pamiec.get(k);
+    return v === undefined ? undefined : structuredClone(v) as T;
+  }
   const z = (await (await baza()).get(MAGAZYN, k)) as Zaszyfrowane | undefined;
-  return z ? odszyfruj<T>(klucz, z) : undefined;
+  const wynik = z ? await odszyfruj<T>(klucz, z) : undefined;
+  zapamietaj(k, wynik);
+  return wynik === undefined ? undefined : structuredClone(wynik) as T;
 }
 
 export async function usun(k: KluczDanych): Promise<void> {
   await (await baza()).delete(MAGAZYN, k);
+  pamiec.delete(k);
+  generacja++;
 }
 
 export async function meta(): Promise<Meta> {
@@ -166,6 +191,8 @@ export async function przywrocKopie(kopia: Kopia, pin: string): Promise<boolean>
   await tx.objectStore(META).put(kopia.meta, 'meta');
   await tx.done;
   klucz = k;
+  pamiec.clear();
+  generacja++;
   return true;
 }
 
@@ -174,4 +201,6 @@ export async function wyczyscWszystko(): Promise<void> {
   await d.clear(MAGAZYN);
   await d.clear(META);
   klucz = undefined;
+  pamiec.clear();
+  generacja++;
 }

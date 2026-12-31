@@ -20,7 +20,7 @@ export function Wyplaty(ctx: Ctx) {
       const b = stan.biezacyOkres();
       setOkresy([...new Set([...o, b, stan.okresPoprzedni(b)])].sort().reverse());
     });
-    stan.przeliczKontroleMiesiaca(okres).then(setM).catch((e) => ctx.setKomunikat(String(e?.message ?? e)));
+    stan.przeliczKontroleMiesiaca(okres, { generator: false }).then(setM).catch((e) => ctx.setKomunikat(String(e?.message ?? e)));
   }, [okres, wersja, ctx.wersja]);
 
   if (!m) return <div class="karta">…</div>;

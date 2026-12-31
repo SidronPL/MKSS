@@ -13,7 +13,12 @@ const hm = (m: number) => `${Math.floor(m / 60)}:${String(Math.round(m % 60)).pa
 
 export function WyborObiektu({ obiekty, value, onChange }: { obiekty: { id: string; nazwa: string }[]; value: string; onChange: (v: string) => void }) {
   const [q, setQ] = useState('');
-  const lista = obiekty.filter((o) => !q || o.nazwa.toLowerCase().includes(q.toLowerCase()));
+  const [szukane, setSzukane] = useState('');
+  useEffect(() => {
+    const t = setTimeout(() => setSzukane(q), 160);
+    return () => clearTimeout(t);
+  }, [q]);
+  const lista = obiekty.filter((o) => !szukane || o.nazwa.toLowerCase().includes(szukane.toLowerCase()));
   return (
     <div>
       <input value={q} placeholder="Szukaj obiektu" onInput={(e) => setQ((e.target as HTMLInputElement).value)} />
@@ -27,14 +32,19 @@ export function WyborObiektu({ obiekty, value, onChange }: { obiekty: { id: stri
 
 function TerminyKadr({ dzis }: { dzis: string }) {
   const [poz, setPoz] = useState<{ nazwa: string; termin: string }[]>([]);
+  const [wszystkie, setWszystkie] = useState(false);
   useEffect(() => {
     stan.wczytajNotion().then((ludzie) => setPoz(ludzie.flatMap((n) => [
       n.badanieDo ? [{ nazwa: `Badanie: ${n.nazwa}`, termin: n.badanieDo }] : [],
       n.szkolenieDo ? [{ nazwa: `Szkolenie: ${n.nazwa}`, termin: n.szkolenieDo }] : [],
-    ]).flat()));
+    ]).flat().sort((a, b) => a.termin.localeCompare(b.termin))));
   }, []);
   if (!poz.length) return <p class="drobny">Brak terminów badań i szkoleń na kartach pracowników.</p>;
-  return <>{poz.map((p) => <p class={p.termin < dzis ? 'czerwony' : 'drobny'}>{p.nazwa}: {dm(p.termin)} - {p.termin < dzis ? 'po terminie' : 'zbliża się'}</p>)}</>;
+  const widoczne = wszystkie ? poz : poz.slice(0, 8);
+  return <>
+    {widoczne.map((p) => <p class={p.termin < dzis ? 'czerwony' : 'drobny'}>{p.nazwa}: {dm(p.termin)} - {p.termin < dzis ? 'po terminie' : 'zbliża się'}</p>)}
+    {poz.length > 8 && <button class="przycisk maly" onClick={() => setWszystkie(!wszystkie)}>{wszystkie ? 'Zwiń terminy kadry' : `Pokaż wszystkie terminy kadry (${poz.length})`}</button>}
+  </>;
 }
 
 export function KalendarzTerminow({ m }: { m: MiesiacKontroli }) {
@@ -65,7 +75,7 @@ export function RaportMiesiaca({ m }: { m: MiesiacKontroli }) {
     ...m.wynik.pokrycie.map((p) => `- ${p.nazwa}: ${p.jest}/${p.cel}`),
     ...m.wynik.minGodzin.map((g) => `- ${g.nazwa}: ${g.jest}/${g.min} h`),
     ...m.wynik.rof.map((r) => `- ${r.nazwa}: ${r.zrobione ? 'zrobione' : 'brak'}`),
-    `Pisma: ${m.wynik.pisma.filter((p) => p.wyslane).length}/3`,
+    `Pisma: ${Object.keys(m.dane.pisma?.wyslane ?? {}).length}/3`,
     `Urlop i L4 zmniejszają oczekiwania norm, szkoleń, badań i 4 wizyt proporcjonalnie do dni wolnych.`,
     '',
     tekstZestawienia(m.wynik),

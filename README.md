@@ -8,6 +8,7 @@ kandydaci do zmiany obiektu głównego, wykazy STU/IZP i Orzeczeni (.xlsx w ukł
 - Aplikacja **nie łączy się z żadnym serwerem z danymi** (CSP: `connect-src 'self'`). Serwer hostujący zawiera wyłącznie kod.
 - **Zero wysyłki**: pliki zapisuje arkusz udostępniania iOS. Wysyłka zawsze ręczna.
 - **Zero poprawiania danych**: alerty krytyczne blokują wykazy do czasu decyzji z komentarzem.
+- **Wydajność na telefonie:** odszyfrowane dane zostają w pamięci sesji, przeliczenie miesiąca jest zapamiętywane do następnego zapisu, a notatki liczą się dopiero po otwarciu zakładki Notatki. Wyszukiwanie czeka chwilę po ostatnim znaku. Kalendarz pokazuje najbliższe terminy kadry, a długie listy kart są dzielone.
 - Repozytorium nie zawiera danych osobowych. Słowniki (stali studenci, wykluczenia, obiekty) to dane w aplikacji, importowane z `konfiguracja_start.json`.
 
 ## Uruchomienie (programista)

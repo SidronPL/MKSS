@@ -32,7 +32,7 @@ export function PanelObiektu({ ctx, m, sp, idRof, okresy }: { ctx: Ctx; m: Miesi
 
   useEffect(() => {
     const lista = [...new Set([...okresy, m.okres])].sort().slice(-6);
-    Promise.all(lista.map((o) => stan.przeliczKontroleMiesiaca(o)))
+    Promise.all(lista.map((o) => stan.przeliczKontroleMiesiaca(o, { generator: false })))
       .then((ms) => setHist(historiaObiektu(ms.map((x) => statystykaMiesiaca(x.dane, x.config, { wynik: x.wynik })), `moj:${idRof}`).reverse()));
   }, [idRof, m.okres, okresy.join(','), ctx.wersja]);
 
