@@ -6,14 +6,16 @@ import { Alerty, Obiekty, Ludzie, Start, Wykazy, Wiecej } from './widoki';
 import { Kontrole } from './kontrole';
 import { Magazyn } from './magazyn';
 import { Wyjasnienia, liczWyjasnienia } from './wyjasnienia';
+import { Wyplaty } from './wyplaty';
 
 declare const __WERSJA__: string;
 export const WERSJA = typeof __WERSJA__ === 'string' ? __WERSJA__ : 'dev';
 
-export type Zakladka = 'kontrole' | 'wyjasnij' | 'start' | 'alerty' | 'obiekty' | 'ludzie' | 'magazyn' | 'wykazy' | 'wiecej';
+export type Zakladka = 'kontrole' | 'wyjasnij' | 'start' | 'wyplaty' | 'alerty' | 'obiekty' | 'ludzie' | 'magazyn' | 'wykazy' | 'wiecej';
 const ZAKLADKI: { id: Zakladka; etykieta: string; ikona: string }[] = [
   { id: 'kontrole', etykieta: 'Kontrole', ikona: '✓' },
   { id: 'start', etykieta: 'ROF', ikona: '⌂' },
+  { id: 'wyplaty', etykieta: 'Wypłaty', ikona: '¤' },
   { id: 'obiekty', etykieta: 'Obiekty', ikona: '▦' },
   { id: 'ludzie', etykieta: 'Kadra', ikona: '☺' },
   { id: 'magazyn', etykieta: 'Magazyn', ikona: '📦' },
@@ -108,6 +110,7 @@ export function App() {
         {zakladka === 'kontrole' && <Kontrole {...ctx} />}
         {zakladka === 'wyjasnij' && <Wyjasnienia {...ctx} />}
         {zakladka === 'start' && <Start {...ctx} />}
+        {zakladka === 'wyplaty' && <Wyplaty {...ctx} />}
         {zakladka === 'alerty' && <Alerty {...ctx} />}
         {zakladka === 'obiekty' && <Obiekty {...ctx} />}
         {zakladka === 'ludzie' && <Ludzie {...ctx} />}

@@ -46,6 +46,16 @@ button, input, select, textarea { font: inherit; color: inherit; }
   background: var(--karta); border-top: 1px solid var(--ramka); padding-bottom: env(safe-area-inset-bottom);
 }
 .nawigacja button { position: relative; background: none; border: none; padding: 8px 0 6px; min-width: 0; display: flex; flex-direction: column; align-items: center; font-size: 11px; color: var(--szary); min-height: 56px; }
+.nawigacja button span:last-child { max-width: 100%; line-height: 1.1; text-align: center; }
+@media (max-width: 390px) {
+  .nawigacja button { font-size: 10px; letter-spacing: -0.03em; padding-left: 1px; padding-right: 1px; }
+}
+@media (max-width: 360px) {
+  .nawigacja button { font-size: 9px; }
+}
+.wyplaty-przyciski { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.wyplaty-przyciski button { min-height: 44px; }
+.wyplaty-przyciski button.ok { border-color: var(--zielony); color: var(--zielony); }
 .nawigacja button .ik { font-size: 20px; line-height: 24px; }
 .nawigacja button.aktywna { color: var(--akcent2); font-weight: 600; }
 .znacznik { position: absolute; top: 4px; right: calc(50% - 22px); background: var(--czerwony); color: #fff; border-radius: 10px; font-size: 10px; padding: 0 5px; }

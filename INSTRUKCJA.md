@@ -26,7 +26,8 @@ Aplikacja działa w Safari na iPhonie jako aplikacja z ekranu głównego (PWA). 
 |---|---|---|
 | Po każdym raporcie ERPS | Mail → załącznik → Udostępnij → Zachowaj w Plikach → import w aplikacji | Kontrole (przycisk importu) |
 | Po imporcie | Rozstrzygnij wpisy w „Do wyjaśnienia” (zalicz / nie zaliczaj, komentarz wymagany) | Kontrole → Do wyjaśnienia |
-| Na bieżąco | Oznacz ręcznie: alkomat, druga zmiana, ROF, konwoje i to, czego nie ma w ERPS | Kontrole → Normy / Obiekty |
+| Na bieżąco | Oznacz ręcznie: alkomat, druga zmiana, konwoje i to, czego nie ma w ERPS | Kontrole → Normy / Obiekty |
+| Do 15. dnia i do końca miesiąca | Odhacz obiekty, na których wypłaty są już w ROF | Wypłaty |
 | Na obiekcie | Notatka ze spotkania (Kopiuj → wklej do ERPS), sprawy do załatwienia | Obiekty → Notatki / 📌 Sprawy |
 | W niedzielę / poniedziałek | Plan tygodnia → „Do kalendarza (Skrót)” | Kontrole → Plan tygodnia |
 | Koniec miesiąca | Pobierz rejestr .xlsx, sprawdź licznik 10/10 i status weekendu | Plan tygodnia → Rejestr miesiąca |
@@ -37,7 +38,8 @@ Aplikacja działa w Safari na iPhonie jako aplikacja z ekranu głównego (PWA). 
 - Popołudniówka liczy się tylko przy typie „Kontrola popołudniowa”. W dzień roboczy 17:00–21:59, w weekend i święto o każdej godzinie (weekend: sobota 7:00 – poniedziałek 7:00).
 - Nocka zaczęta przed 7:00 należy do poprzedniego dnia. Runda ciągła po 7:00 zostaje przy tej nocy, gdy przerwa między wpisami nie przekracza 60 minut.
 - Co najmniej jedna z czterech norm (obie popołudniówki i obie nocki) musi wypaść w weekend lub święto. To warunek, nie osobna norma – licznik nadal ma 10. Status jest na ekranie Normy. Możesz wskazać, którą planujesz na weekend; wybór zmienia tylko plan.
-- Obok norm, poza licznikiem: ROF do 15. dnia i do końca miesiąca, konwoje do odrobienia (saldo przechodzi na kolejny miesiąc), pokrycie obiektów (domyślnie 4 wizyty) oraz min. godzin, jeśli obiekt ma to pole.
+- Wypłaty: pierwsza tura do 15. dnia, druga do końca miesiąca. Jedno stuknięcie zapisuje datę, ponowne pozwala cofnąć. Aplikacja nie zapisuje kwot. Karty ROF w Normach pokazują ten sam stan.
+- Obok norm, poza licznikiem: konwoje do odrobienia (saldo przechodzi na kolejny miesiąc), pokrycie obiektów (domyślnie 4 wizyty) oraz min. godzin, jeśli obiekt ma to pole.
 - Sprawy (zamówienia, usterki itp.) **nie zerują się** – wiszą do „Załatwione”. Konwoje nieodrobione też przechodzą dalej.
 
 ## 4. Kalendarz iCloud (Skrót „WAR8 Kalendarz”)
