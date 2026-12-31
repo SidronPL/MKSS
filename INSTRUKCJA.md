@@ -29,6 +29,7 @@ Aplikacja działa w Safari na iPhonie jako aplikacja z ekranu głównego (PWA). 
 | Na bieżąco | Oznacz ręcznie: alkomat, druga zmiana, konwoje i to, czego nie ma w ERPS | Kontrole → Normy / Obiekty |
 | Do 15. dnia i do końca miesiąca | Odhacz obiekty, na których wypłaty są już w ROF | Wypłaty |
 | Na obiekcie | Notatka ze spotkania (Kopiuj → wklej do ERPS), sprawy do załatwienia | Obiekty → Notatki / 📌 Sprawy |
+| Codziennie | Plan tras: gdzie jechać dziś i w kolejne dni do końca miesiąca | Kontrole → Gdzie jechać |
 | W niedzielę / poniedziałek | Plan tygodnia → „Do kalendarza (Skrót)” | Kontrole → Plan tygodnia |
 | Koniec miesiąca | Pobierz rejestr .xlsx, sprawdź licznik 10/10 i status weekendu | Plan tygodnia → Rejestr miesiąca |
 | Porównania | Miesiąc do miesiąca, trend, obiekty | Kontrole → Statystyki / Historia |
@@ -40,6 +41,7 @@ Aplikacja działa w Safari na iPhonie jako aplikacja z ekranu głównego (PWA). 
 - Co najmniej jedna z czterech norm (obie popołudniówki i obie nocki) musi wypaść w weekend lub święto. To warunek, nie osobna norma – licznik nadal ma 10. Status jest na ekranie Normy. Możesz wskazać, którą planujesz na weekend; wybór zmienia tylko plan.
 - Wypłaty: pierwsza tura do 15. dnia, druga do końca miesiąca. Jedno stuknięcie zapisuje datę, ponowne pozwala cofnąć. Aplikacja nie zapisuje kwot. Karty ROF w Normach pokazują ten sam stan.
 - Obok norm, poza licznikiem: konwoje do odrobienia (saldo przechodzi na kolejny miesiąc), pokrycie obiektów (domyślnie 4 wizyty) oraz min. godzin, jeśli obiekt ma to pole.
+- Plan tras w „Gdzie jechać” rozkłada brakujące wizyty równo w miesiącu i grupuje obiekty według trasy. Możesz pominąć dzień albo obiekt i skopiować plan dnia. Po imporcie ERPS plan liczy się od nowa.
 - Sprawy (zamówienia, usterki itp.) **nie zerują się** – wiszą do „Załatwione”. Konwoje nieodrobione też przechodzą dalej.
 
 ## 4. Kalendarz iCloud (Skrót „WAR8 Kalendarz”)

@@ -67,6 +67,7 @@ export interface ObiektConfig {
   cykl?: 'miesieczny' | 'dwumiesieczny';
   idRofPolaczone?: number[]; // inne Id Rof tego samego harmonogramu łączonego (wg eksportu ROF)
   minGodzin?: number; // minimalna liczba godzin w miesiącu – tylko gdy zapisana w Notion (Uwagi obiektu)
+  kolejnoscTrasy?: number; // stała kolejność obiektu na trasie; brak = kolejność z listy konfiguracji
 }
 
 export interface ObiektObcy {

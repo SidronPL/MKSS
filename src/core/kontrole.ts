@@ -125,6 +125,8 @@ export interface DaneKontroli {
   planWeekend?: NormaId;
   /** Oznaczenia wprowadzenia wypłat w ROF per obiekt. Pola opcjonalne; bez kwot. */
   wyplaty?: WyplatyMiesiaca;
+  /** Pominięcia planu tras. Pola opcjonalne. */
+  planPominiecia?: { dni?: string[]; obiekty?: number[] };
 }
 
 export type TuraWyplat = 'do15' | 'koniec';
@@ -808,6 +810,31 @@ function stanKonwojow(lista: Konwoj[], okres: string): StanKonwojow {
 
 function wlasneAktywne(cfg: Config): ObiektConfig[] {
   return cfg.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj');
+}
+
+/** Daty wizyt pokrycia: ta sama doba i przerwa do ok. 4 h to jedna wizyta. */
+export function datyWizytPokrycia(wiersze: ErpsWiersz[], cfg: Config, okres: string): Map<number, string[]> {
+  const przyp = (n: string) => przypiszObiekt(n, cfg);
+  const dni = new Map<number, Map<string, [number, number][]>>();
+  for (const w of wiersze) {
+    if (czyBiuro(w)) continue;
+    const p = przyp(w.obiekt);
+    if (!(p.pewnosc === 'auto' || p.pewnosc === 'reczne') || p.kat !== 'moj' || p.idRof === undefined) continue;
+    const data = dataRozliczenia(w.data, w.od);
+    if (!data.startsWith(okres)) continue;
+    if (!dni.has(p.idRof)) dni.set(p.idRof, new Map());
+    const m = dni.get(p.idRof)!;
+    if (!m.has(data)) m.set(data, []);
+    const przed = przedzial(w.od, w.do);
+    m.get(data)!.push(data === w.data ? przed : [przed[0] + 1440, przed[1] + 1440]);
+  }
+  const out = new Map<number, string[]>();
+  for (const [id, mapa] of dni) {
+    const daty: string[] = [];
+    for (const [data, p] of mapa) for (let i = 0; i < scalPrzerwa(p, PRZERWA_POKRYCIA); i++) daty.push(data);
+    out.set(id, daty.sort());
+  }
+  return out;
 }
 
 function pokrycieObiektow(wiersze: ErpsWiersz[], cfg: Config, okres: string, przyp: (n: string) => Przypisanie): PokrycieObiektu[] {
