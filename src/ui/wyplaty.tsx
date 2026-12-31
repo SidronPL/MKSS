@@ -4,6 +4,7 @@ import type { Ctx } from './App';
 import * as stan from '../store/stan';
 import { dzisiajLokalnie, cofnijWyplate, oznaczWyplate, potwierdzCalaTure, type TuraWyplat } from '../core/kontrole';
 import type { MiesiacKontroli } from '../store/stan';
+import { AlertyWyplat } from './miesiacPlus';
 
 const dm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 
@@ -55,6 +56,7 @@ export function Wyplaty(ctx: Ctx) {
 
   return (
     <>
+      <AlertyWyplat okres={okres} />
       <div class="karta">
         <div class="rzad miedzy">
           <h2>Wypłaty</h2>

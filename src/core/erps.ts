@@ -140,7 +140,8 @@ export function czytajErps(buf: ArrayBuffer): ParsedErps {
         const data = dataTekst(r[czas.data]);
         const od = godzinaTekst(r[czas.od]);
         const doG = godzinaTekst(r[czas.do]);
-        if (!typ) { bledy.push({ wiersz: idx, opis: `Brak typu kontroli (${obiekt}).` }); return; }
+        if (!typ) { bledy.push({ wiersz: idx, opis: `Brak typu kontroli (${obiekt}) - do weryfikacji.` }); }
+
         if (!data || !od) { bledy.push({ wiersz: idx, opis: `Brak lub zły format daty/godziny (${obiekt}, ${typ}).` }); return; }
         const doF = doG ?? od;
         let minuty = minutyTekst(r[czas.czas]);

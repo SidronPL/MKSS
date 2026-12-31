@@ -133,6 +133,12 @@ export interface DaneKontroli {
   /** Lokalne wersje i edycje notatek oraz pism. Pola opcjonalne. */
   notatkiGen?: Record<string, { wersja?: number; tekst?: string }>;
   pisma?: { idRof: number[]; wyslane?: Record<string, string>; kopiaSzefa?: string; wersje?: Record<string, number>; teksty?: Record<string, string> };
+  /** Wybór, czy przejazd przed/po zadaniu liczy się do zadania, czasu prywatnego, czy wcale. */
+  przejazdy?: Record<string, { przed?: 'zadanie' | 'prywatny' | 'nie'; po?: 'zadanie' | 'prywatny' | 'nie' }>;
+  /** Decyzja dla wpisu ERPS bez typu: norma, biuro, czas prywatny albo zwykła wizyta. */
+  bezTypu?: Record<string, { wybor: string; komentarz?: string }>;
+  /** Checklista braków dokumentacji, odhaczana przy wizycie. */
+  dokumenty?: Record<string, Record<string, boolean>>;
 }
 
 export type TuraWyplat = 'do15' | 'koniec';
@@ -647,6 +653,47 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
     }));
   }
 
+  // Runda własna tylko na własnych obiektach; runda drugiego kierownika tylko na jego obiektach.
+  // Obcy punkt nie psuje rundy wyłącznie przy typie „Inne czynności służbowe” albo „dowóz pracownika”.
+  const niePsuje = (typ: string) => {
+    const k = klucz(typ);
+    return k.includes('inne czynnosci') || k.includes('dowoz');
+  };
+  const wpisyRundy = wierszeNorm.filter((w) => {
+    if (niePsuje(w.typ)) return false;
+    const rodzajTyp = TYP_NORMY[klucz(w.typ)];
+    return rodzajTyp === 'popo' || rodzajTyp === 'noc';
+  }).map((w) => {
+    const rodzajTyp = TYP_NORMY[klucz(w.typ)] as 'popo' | 'noc';
+    const data = rodzajTyp === 'noc' ? (datyNocy.get(kluczNocy(w)) ?? dataRozliczenia(w.data, w.od)) : dataRozliczenia(w.data, w.od);
+    const p = przyp(w.obiekt);
+    const kat = (p.pewnosc === 'auto' || p.pewnosc === 'reczne') ? (p.kat ?? 'obcy') : 'nieznany';
+    const start = naMinuty(w.od) + (w.data > data ? 1440 : 0);
+    const koniec0 = naMinuty(w.do);
+    const koniec = (koniec0 < naMinuty(w.od) ? koniec0 + 1440 : koniec0) + (w.data > data ? 1440 : 0);
+    return { w, data, rodzaj: rodzajTyp, kat, start, koniec };
+  }).sort((a, b) => a.data.localeCompare(b.data) || a.start - b.start);
+  const rundy: { data: string; rodzaj: 'popo' | 'noc'; kat: Set<string>; od: Set<string>; koniec: number }[] = [];
+  for (const x of wpisyRundy) {
+    const ost = rundy[rundy.length - 1];
+    if (ost && ost.data === x.data && ost.rodzaj === x.rodzaj && x.start - ost.koniec <= PRZERWA_RUNDY_NOCNEJ) {
+      ost.kat.add(x.kat);
+      ost.od.add(x.w.od);
+      ost.koniec = Math.max(ost.koniec, x.koniec);
+    } else rundy.push({ data: x.data, rodzaj: x.rodzaj, kat: new Set([x.kat]), od: new Set([x.w.od]), koniec: x.koniec });
+  }
+  for (const g of rundy) {
+    const mieszana = g.kat.size > 1 || [...g.kat].some((kat) => kat !== 'moj' && kat !== 'drugi');
+    if (!mieszana) continue;
+    for (const z of zaliczenia) {
+      if (z.data !== g.data || z.status !== 'zaliczone' || z.zrodlo !== 'erps' || !z.od || !g.od.has(z.od)) continue;
+      if (g.rodzaj === 'noc' && z.norma !== 'nocWlasna' && z.norma !== 'nocDrugi') continue;
+      if (g.rodzaj === 'popo' && z.norma !== 'popoWlasna' && z.norma !== 'popoDrugi') continue;
+      z.status = 'do_decyzji';
+      z.powod = 'do weryfikacji - runda mieszana: obiekty własne i inne bez wyjaśnienia „Inne czynności służbowe” albo „dowóz pracownika”';
+    }
+  }
+
   // --- wpisy ręczne
   for (const r of dane.reczne) {
     zaliczenia.push({ id: `R:${r.id}`, wpisId: r.id, norma: r.norma, data: r.data, od: r.od, do: r.do, obiekt: nazwaObiektuCfg(cfg, r.idRof) ?? (r.obiektTekst || '—'), idRof: r.idRof, zrodlo: 'reczne', status: 'zaliczone', powod: r.uwagi || undefined });
@@ -836,7 +883,7 @@ function stanKonwojow(lista: Konwoj[], okres: string): StanKonwojow {
 }
 
 function wlasneAktywne(cfg: Config): ObiektConfig[] {
-  return cfg.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj');
+  return cfg.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj' && o.status !== 'sporadyczny' && o.status !== 'niedziele');
 }
 
 /** Daty wizyt pokrycia: ta sama doba i przerwa do ok. 4 h to jedna wizyta. */
@@ -958,7 +1005,7 @@ function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | u
   const wczesniej = zErps(poprzedni);
 
   return cfg.obiekty
-    .filter((o) => o.kontroleMiesieczne && o.status !== 'nieaktywny')
+    .filter((o) => o.kontroleMiesieczne && o.status !== 'nieaktywny' && o.status !== 'sporadyczny' && o.status !== 'niedziele')
     .map((o) => {
       const cykl = o.cykl ?? 'miesieczny';
       const pozycje: PozycjaObiektu[] = POZYCJE.map(({ id }) => {

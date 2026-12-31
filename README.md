@@ -57,7 +57,12 @@ PROBKI=/sciezka/probki KONFIG=/sciezka/konfiguracja_start.json npm test   # + te
 - **Plan tygodnia:** propozycja tras z brakami + rozłożenie brakujących norm, w tym jedna z czterech kontroli na weekend, gdy warunek weekendu nie jest spełniony; kopiuj / udostępnij (wysyłka zawsze ręczna).
 - **Plan tras w „Gdzie jechać”:** od dziś do końca miesiąca, na podstawie pokrycia (domyślnie 4 wizyty). Zaległość = cel × upływ miesiąca − wykonane wizyty. Priorytet: zaległość, potem dni od ostatniej wizyty, potem łączny brak. Minimalny odstęp ok. dni w miesiącu ÷ cel, luzowany pod koniec miesiąca. Jeśli z trasy coś jest potrzebne, plan proponuje całą grupę tej trasy, w stałej kolejności `kolejnoscTrasy`, gdy jest w konfiguracji. Dni wolne, święta i nieobecności są pomijane. `minGodzin` dokłada brakujące godziny w blokach ok. 2 h. Można pominąć dzień albo obiekt; pominięcia są lokalne i opcjonalne. Plan liczy się od nowa po imporcie ERPS i ręcznych wpisach. Bez map i bez połączeń z siecią.
 - **Zestawienie tekstowe:** do wklejenia (mail, Grok Bot). Aplikacja nie zapisuje nic w Notion i niczego nie wysyła.
-- **Czas:** wejście–wyjście z ERPS per dzień (bez dojazdów – to nie jest rozliczenie czasu pracy).
+- **Czas:** dzień po dniu godziny od-do, wizyty, przejazdy, biuro, suma i czy było 8 h. Po nocce z przerwą norma 10:30-17:00. Praca z marszu od nocy do rana liczy pełne 8 h bez odejmowania 1:30. Konwój i czas prywatny są rozliczane osobno, z wyborem czy przejazd przed i po liczy się do zadania, do czasu prywatnego, czy wcale. Nie ma salda miesiąca.
+- **Raport miesiąca:** wizyty, normy z datami, weekend, pokrycie, min. godzin, ROF, pisma oraz wpływ urlopu i L4 na normy, szkolenia, badania i 4 wizyty. Druk / PDF z przeglądarki.
+- **Urlopy od stycznia 2027:** 36 dni rocznie, domyślnie 10 rehabilitacyjnych i 26 wypoczynkowych, limit w konfiguracji. L4 w ujęciu całorocznym.
+- **Runda:** własna popołudniówka i nocka tylko na własnych obiektach; runda drugiego kierownika tylko na jego obiektach. Obcy punkt nie psuje rundy tylko przy „Inne czynności służbowe” albo „dowóz pracownika”. Runda mieszana bez takiego wyjaśnienia idzie do weryfikacji.
+- **Kalendarz terminów** na ekranie Kontrole: ROF, kopia pism, konwoje. Obiekty sporadyczne i niedzielne nie wchodzą do pokrycia ani checklisty.
+- **Wpis ERPS bez typu** trafia do weryfikacji: zwykła wizyta, biuro, czas prywatny albo norma. Aliasy lokalizacji są w danych użytkownika. Import ERPS przyjmuje też `.xls`.
 
 ## Sprawy przypięte do obiektów
 

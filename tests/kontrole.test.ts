@@ -376,9 +376,9 @@ describe('warunek weekendu dla czterech norm', () => {
   it('niespełniony, gdy cztery normy są w dzień roboczy', () => {
     const r = przelicz(dane([
       w(alfa, 'Kontrola popołudniowa', '2026-11-20', '18:00', '18:20'),
-      w(omega, 'Kontrola popołudniowa', '2026-11-20', '19:00', '19:20'),
-      w(alfa, 'Kontrola nocna', '2026-11-20', '23:00', '23:20'),
-      w(omega, 'Kontrola nocna', '2026-11-20', '23:40', '23:55'),
+      w(omega, 'Kontrola popołudniowa', '2026-11-20', '20:00', '20:20'),
+      w(alfa, 'Kontrola nocna', '2026-11-20', '22:10', '22:30'),
+      w(omega, 'Kontrola nocna', '2026-11-20', '23:50', '23:55'),
     ]), c2);
     expect(r.normy.filter((n) => ['popoWlasna', 'popoDrugi', 'nocWlasna', 'nocDrugi'].includes(n.norma.id)).every((n) => n.wykonano >= 1)).toBe(true);
     expect(r.warunekWeekendu).toMatchObject({ spelniony: false, czteryWykonane: true, kompletny: false });

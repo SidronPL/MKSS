@@ -247,7 +247,7 @@ export async function importujPlik(f: File, opcje: { nadpisz?: boolean; okresLis
   }
   const hash = await sha256(buf);
   // raport ERPS (rozpoznanie po nagłówkach, nie po nazwie pliku)
-  if (/\.xlsx$/i.test(nazwa) && czyErps(XLSX.read(buf, { type: 'array', sheetRows: 2 }))) return importujErps(buf, nazwa, hash);
+  if (/\.xlsx?$/i.test(nazwa) && czyErps(XLSX.read(buf, { type: 'array', sheetRows: 2 }))) return importujErps(buf, nazwa, hash);
   // eksport ROF
   const p = czytajRof(buf);
   const okres = p.okresy[0] ?? okresZDaty(p.rows[0]?.dataHarm ?? '');
@@ -408,6 +408,10 @@ export async function wczytajNieobecnosci(): Promise<Nieobecnosc[]> {
 
 export async function zapiszNieobecnosci(l: Nieobecnosc[]): Promise<void> {
   await db.zapisz('nieobecnosci', [...l].sort((a, b) => a.od.localeCompare(b.od)));
+}
+
+export async function wczytajRofOkres(okres: string): Promise<RofRow[]> {
+  return (await db.wczytaj<ImportRof>(`rof:${okres}`))?.rows ?? [];
 }
 
 export async function wczytajKonwoje(): Promise<Konwoj[]> {
