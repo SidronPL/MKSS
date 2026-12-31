@@ -24,15 +24,18 @@ export const NORMY: DefinicjaNormy[] = [
   { id: 'rotacja', nazwa: 'Rotacja (zmiana pary)', cel: 2, opis: 'Kontrola przy zmianie pary', jednostka: 'obiektDzien', notion: 'Kontrola rotacji' },
   { id: 'obserwacja', nazwa: 'Obserwacja', cel: 1, opis: 'Min. 30 min', jednostka: 'obiektDzien', notion: 'Obserwacja (30+ min)' },
   { id: 'prowokacja', nazwa: 'Prowokacja', cel: 2, opis: 'Na obiektach innych kierowników', jednostka: 'obiektDzien', notion: 'Prowokacja' },
-  { id: 'popoWlasna', nazwa: 'Popołudniówka własna', cel: 1, opis: '17:00–21:59, moje obiekty', jednostka: 'dzien', notion: 'Popołudniówka (17:00-21:59)' },
-  { id: 'nocWlasna', nazwa: 'Nocna własna', cel: 1, opis: '22:00–05:59, moje obiekty', jednostka: 'dzien', notion: 'Kontrola nocna (22:00-05:59)' },
+  { id: 'popoWlasna', nazwa: 'Popołudniówka własna', cel: 1, opis: 'Tylko typ „Kontrola popołudniowa”; dni robocze 17:00–21:59, dni wolne o każdej godzinie', jednostka: 'dzien', notion: 'Popołudniówka (17:00-21:59)' },
+  { id: 'nocWlasna', nazwa: 'Nocna własna', cel: 1, opis: '22:00–06:59, moje obiekty; doba 7:00–7:00', jednostka: 'dzien', notion: 'Kontrola nocna (22:00-05:59)' },
   { id: 'nocDrugi', get nazwa() { return `Noc u ${DK()}`; }, cel: 1, get opis() { return `Noc na obiektach: ${DK()}`; }, jednostka: 'dzien', get notion() { return `Noc na obiektach ${DK()}`; } },
   { id: 'drugaZmiana', nazwa: 'Druga zmiana', cel: 1, opis: 'Brak typu w ERPS – oznaczenie ręczne', jednostka: 'dzien', notion: 'Druga zmiana' },
-  { id: 'popoDrugi', get nazwa() { return `Popołudniówka u ${DK()}`; }, cel: 0, get opis() { return `17:00–21:59, obiekty: ${DK()}`; }, jednostka: 'dzien', get notion() { return `Popołudniówka - obiekty ${DK()}`; }, pozaNorma: true },
+  { id: 'popoDrugi', get nazwa() { return `Popołudniówka u ${DK()}`; }, cel: 1, get opis() { return `Tylko typ „Kontrola popołudniowa”; dni robocze 17:00–21:59, dni wolne o każdej godzinie; obiekty: ${DK()}`; }, jednostka: 'dzien', get notion() { return `Popołudniówka - obiekty ${DK()}`; } },
   { id: 'obecnosc', nazwa: 'Obecność na obiekcie', cel: 0, opis: 'Rejestr obecności (bez normy)', jednostka: 'dzien', notion: 'Obecność', pozaNorma: true },
   { id: 'inna', nazwa: 'Inna czynność', cel: 0, opis: 'Wpis do rejestru, bez normy', jednostka: 'obiektDzien', notion: 'Inne', pozaNorma: true },
 ];
 export const NORMA = Object.fromEntries(NORMY.map((n) => [n.id, n])) as Record<NormaId, DefinicjaNormy>;
+
+/** Cztery normy, z których co najmniej jedna w miesiącu musi wypaść w weekend lub święto. To zależność, nie osobna norma. */
+export const NORMY_WEEKEND: NormaId[] = ['popoWlasna', 'popoDrugi', 'nocWlasna', 'nocDrugi'];
 
 export type PozycjaMies = 'alkomat' | 'spotkanie' | 'pilot' | 'szkolenie';
 export const POZYCJE: { id: PozycjaMies; nazwa: string; skrot: string; erps?: string }[] = [
@@ -56,9 +59,19 @@ export function czyTypNormy(typ: string): boolean {
   return !!TYP_NORMY[klucz(typ)];
 }
 
+/** Wersja celów: 2 = popołudniówka u drugiego kierownika weszła do normy (cel 1). */
+export const WERSJA_NORM = 2;
+
 export function celNormy(cfg: Config, id: NormaId): number {
   const v = cfg.normy?.[id];
+  // Stary domyślny cel 0 nie jest własnym celem – użytkownik dostaje nową normę 1, dopóki nie zapisze wersji 2.
+  if (id === 'popoDrugi' && v === 0 && (cfg.normyWersja ?? 1) < WERSJA_NORM) return NORMA.popoDrugi.cel;
   return typeof v === 'number' && v >= 0 ? v : NORMA[id].cel;
+}
+
+export function celPokrycia(cfg: Config): number {
+  const v = cfg.pokrycieWizyt;
+  return typeof v === 'number' && v >= 0 ? v : 4;
 }
 
 // ======================= dane zapisywane =======================
@@ -106,6 +119,26 @@ export interface DaneKontroli {
   notatki: Record<string, NotatkaObiektu>; // idRof → notatki arkusza miesięcznego
   odpuszczone?: Partial<Record<NormaId, number>> | NormaId[]; // kontrole normowe odpuszczone z powodu urlopu / L4 (NormaId → ile)
   odpuszczoneObiekty?: number[]; // obiekty (idRof) odpuszczone w tym miesiącu z powodu urlopu / L4
+  /** Ręczne potwierdzenia ROF – pola opcjonalne (stare zapisy bez nich). */
+  rof?: { do15?: PotwierdzenieRof; koniec?: PotwierdzenieRof };
+  /** Opcjonalny wybór, którą z czterech norm użytkownik planuje na weekend. Wpływa tylko na plan. */
+  planWeekend?: NormaId;
+}
+
+export interface PotwierdzenieRof {
+  data: string;
+  uwagi?: string;
+  utworzono: string;
+}
+
+/** Konwój do odrobienia – zapis globalny, saldo przechodzi na kolejne miesiące. */
+export interface Konwoj {
+  id: string;
+  data: string; // RRRR-MM-DD
+  czasMin: number;
+  uwagi: string;
+  odrobiono?: string; // data odrobienia; brak = nadal w saldzie
+  utworzono: string;
 }
 
 export interface NotatkaObiektu {
@@ -257,10 +290,30 @@ export interface WynikKontroli {
   czas: CzasDnia[];
   nieprzypisane: { nazwa: string; wierszy: number; istotne: boolean; propozycja: Przypisanie }[];
   podsumowanie: { normyWykonane: number; normyCel: number; pozycjeBrak: number; pozycjeRazem: number };
+  rof: StanRof[];
+  konwoje: StanKonwojow;
+  pokrycie: PokrycieObiektu[];
+  minGodzin: StanMinGodzin[];
+  warunekWeekendu: WarunekWeekendu;
+}
+
+export interface WarunekWeekendu {
+  spelniony: boolean;
+  norma?: NormaId;
+  nazwa?: string;
+  data?: string;
+  czteryWykonane: boolean;
+  kompletny: boolean; // normy wykonane i warunek weekendu spełniony
+  plan?: NormaId;
+  tekst: string;
 }
 
 const WIECZOR = [17 * 60, 22 * 60] as const; // 17:00–21:59
-const NOC_OD = 22 * 60, NOC_DO = 6 * 60; // 22:00–05:59
+const NOC_OD = 22 * 60, NOC_DO = 7 * 60; // 22:00–06:59 (wpis zaczęty przed 7:00)
+/** Przerwa między końcem wpisu nocnego a początkiem następnego, przy której runda nadal jest ciągła. */
+export const PRZERWA_RUNDY_NOCNEJ = 60;
+/** Przerwa między wizytami na tym samym obiekcie tego samego dnia, powyżej której to druga wizyta pokrycia. */
+export const PRZERWA_POKRYCIA = 4 * 60;
 
 function przedzial(od: string, doG: string): [number, number] {
   const a = naMinuty(od);
@@ -282,6 +335,75 @@ export function wOknieWieczornym(od: string, doG: string): boolean {
 export function wOknieNocnym(od: string, doG: string): boolean {
   const p = przedzial(od, doG);
   return nachodzi(p, [NOC_OD, 24 * 60 + NOC_DO]) || nachodzi(p, [0, NOC_DO]);
+}
+
+function dzienTygodnia(d: string): number {
+  return new Date(`${d}T12:00:00Z`).getUTCDay();
+}
+
+function swietoDnia(d: string): string | undefined {
+  return swieta(+d.slice(0, 4)).get(d);
+}
+
+/** Dzień wolny według daty rozliczenia (doba 7:00–7:00): sobota, niedziela albo święto ustawowe. */
+export function czyDzienWolny(dataRozl: string): boolean {
+  const dow = dzienTygodnia(dataRozl);
+  return dow === 0 || dow === 6 || !!swietoDnia(dataRozl);
+}
+
+/**
+ * Popołudniówka: w dzień wolny każda godzina, w dzień roboczy okno 17:00–21:59.
+ * Data rozliczenia już uwzględnia dobę 7:00–7:00 (sobota 06:59 = piątek, poniedziałek 06:59 = niedziela).
+ */
+export function wOkniePopoludniowym(od: string, doG: string, dataRozl: string): boolean {
+  return czyDzienWolny(dataRozl) || wOknieWieczornym(od, doG);
+}
+
+function epochMin(data: string, ggmm: string): number {
+  return Date.parse(`${data}T00:00:00Z`) / 60000 + naMinuty(ggmm);
+}
+
+function epochKoniec(w: Pick<ErpsWiersz, 'data' | 'od' | 'do'>): number {
+  let k = epochMin(w.data, w.do);
+  if (naMinuty(w.do) < naMinuty(w.od)) k += 24 * 60;
+  if (k === epochMin(w.data, w.od)) k += 1;
+  return k;
+}
+
+/**
+ * Data rozliczenia wpisu nocnego. Start przed 7:00 → poprzedni dzień.
+ * Start od 7:00 kontynuuje rundę, gdy poprzedni wpis nocny tej rundy skończył się najwyżej PRZERWA_RUNDY_NOCNEJ minut wcześniej
+ * i runda zaczęła się przed 7:00. Inaczej zwykła data kalendarzowa (wpis po 7:00 idzie do wyjaśnienia).
+ */
+export function datyRundyNocnej(wiersze: ErpsWiersz[]): Map<string, string> {
+  const nocne = wiersze.filter((w) => TYP_NORMY[klucz(w.typ)] === 'noc').sort((a, b) => epochMin(a.data, a.od) - epochMin(b.data, b.od) || a.idx - b.idx);
+  const out = new Map<string, string>();
+  let runda: { koniec: number; data: string } | undefined;
+  for (const w of nocne) {
+    const id = `${klucz(w.obiekt)}:${w.data}:${w.od}:${w.typ}`;
+    const start = epochMin(w.data, w.od);
+    const przed7 = naMinuty(w.od) < GODZINA_DOBY;
+    if (przed7) {
+      const data = dataRozliczenia(w.data, w.od);
+      out.set(id, data);
+      runda = { koniec: epochKoniec(w), data };
+      continue;
+    }
+    // po 7:00 tylko kontynuacja rundy, która należy już do poprzedniego dnia rozliczenia
+    if (runda && runda.data < w.data && start >= runda.koniec && start - runda.koniec <= PRZERWA_RUNDY_NOCNEJ) {
+      out.set(id, runda.data);
+      runda = { koniec: epochKoniec(w), data: runda.data };
+      continue;
+    }
+    out.set(id, w.data);
+    if (naMinuty(w.od) >= NOC_OD || wOknieNocnym(w.od, w.do)) runda = { koniec: epochKoniec(w), data: w.data };
+    else runda = undefined;
+  }
+  return out;
+}
+
+function kluczNocy(w: ErpsWiersz): string {
+  return `${klucz(w.obiekt)}:${w.data}:${w.od}:${w.typ}`;
 }
 
 /** Doba rozliczeniowa 7:00–7:00: wizyta przed 7:00 liczy się na poprzedni dzień (jak dotąd w Notion). */
@@ -309,6 +431,39 @@ export interface OpcjePrzeliczenia {
   cele?: Partial<Record<NormaId, number>>; // cele po odliczeniu nieobecności
   celSuma?: number; // suma celów (pula norm o bazie 1 liczona łącznie)
   odpuszczeniaNaObiekt?: number; // urlop / L4: ile kontroli obiektu można odpuścić na każdym obiekcie
+  konwoje?: Konwoj[];
+  dzis?: string; // RRRR-MM-DD do oznaczenia „po terminie”
+}
+
+export interface StanRof {
+  id: 'do15' | 'koniec';
+  nazwa: string;
+  termin: string;
+  zrobione: boolean;
+  poTerminie: boolean;
+  data?: string;
+  uwagi?: string;
+}
+
+export interface StanKonwojow {
+  saldo: number; // nieodrobione, także z poprzednich miesięcy
+  wpisy: Konwoj[];
+}
+
+export interface PokrycieObiektu {
+  idRof: number;
+  nazwa: string;
+  jest: number;
+  cel: number;
+  brakuje: number;
+}
+
+export interface StanMinGodzin {
+  idRof: number;
+  nazwa: string;
+  min: number;
+  jest: number; // godziny
+  brakuje: number;
 }
 
 export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontroli, nastepny?: DaneKontroli, opcje: OpcjePrzeliczenia = {}): WynikKontroli {
@@ -324,13 +479,16 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
 
   const decyzja = (z: Zaliczenie) => {
     const d = dane.decyzje[z.id];
+    // Stare zaliczenie wizyty bez typu „Kontrola popołudniowa” nie może podnieść licznika; decyzja zostaje w danych.
+    if (z.id.startsWith('ERPS:kand-popo')) return z;
     if (z.status === 'do_decyzji' && d) z.status = d.status === 'odrzuc' ? 'odrzucone' : 'zaliczone';
     return z;
   };
 
-  // --- wiersze ERPS → normy (z wierszami 1. dnia następnego miesiąca sprzed 7:00 – należą do tego miesiąca)
+  // --- wiersze ERPS → normy (1. dzień następnego miesiąca: przed 7:00 oraz kontynuacja rundy nocnej)
   const pierwszyNast = nastepny ? `${nastepny.okres}-01` : '';
-  const wierszeNorm = [...dane.wiersze, ...(nastepny?.wiersze ?? []).filter((w) => w.data === pierwszyNast && naMinuty(w.od) < GODZINA_DOBY)];
+  const wierszeNorm = [...dane.wiersze, ...(nastepny?.wiersze ?? []).filter((w) => w.data === pierwszyNast)];
+  const datyNocy = datyRundyNocnej(wierszeNorm);
   // wpisy z typem popołudniowej / nocnej, ale poza oknem godzin: jedna pozycja do decyzji na dzień (nie po jednej na obiekt)
   const pozaOknem = new Map<string, { norma: NormaId; data: string; okno: string; typ: string; w: ErpsWiersz[]; obiekty: string[]; idRof?: number; drugi: boolean; wlasny: boolean }>();
   const dodajPozaOknem = (norma: NormaId, w: ErpsWiersz, obiekt: string, okno: string, typ: string, idRof?: number) => {
@@ -349,7 +507,8 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
     const p = przyp(w.obiekt);
     const pewne = p.pewnosc === 'reczne' || p.pewnosc === 'auto';
     const kat = pewne ? p.kat : undefined;
-    const baza = { data: dataRozliczenia(w.data, w.od), od: w.od, do: w.do, minuty: w.minuty, obiekt: etykieta(w, p), idRof: pewne ? p.idRof : undefined, zrodlo: 'erps' as const };
+    const dataNocy = rodzaj === 'noc' ? (datyNocy.get(kluczNocy(w)) ?? dataRozliczenia(w.data, w.od)) : dataRozliczenia(w.data, w.od);
+    const baza = { data: dataNocy, od: w.od, do: w.do, minuty: w.minuty, obiekt: etykieta(w, p), idRof: pewne ? p.idRof : undefined, zrodlo: 'erps' as const };
     const id = (n: string) => `ERPS:${n}:${klucz(w.obiekt)}:${w.data}:${w.od}`; // id na dacie z ERPS: decyzje przetrwają zmianę reguł
     const nieprzyp = !pewne ? `obiekt „${w.obiekt}” nie jest przypisany (${p.powod})` : undefined;
 
@@ -363,27 +522,29 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
       const powod = kat === 'moj' ? 'prowokacja na moim obiekcie (norma: obiekty innych kierowników)' : kat === 'inne' ? 'obiekt oznaczony jako czynność nieobiektowa' : nieprzyp;
       zaliczenia.push(decyzja({ ...baza, id: id('prowokacja'), norma: 'prowokacja', status, powod }));
     } else if (rodzaj === 'popo') {
-      const okno = wOknieWieczornym(w.od, w.do);
+      const okno = wOkniePopoludniowym(w.od, w.do, baza.data);
+      const opisOkna = czyDzienWolny(baza.data) ? 'dzień wolny (każda godzina)' : '17:00–21:59';
       const ok = kat === 'moj' && okno;
-      if (!okno) { dodajPozaOknem(kat === 'drugi' || (!pewne && p.kat === 'drugi') ? 'popoDrugi' : 'popoWlasna', w, baza.obiekt, '17:00–21:59', 'popołudniowa', baza.idRof); continue; }
+      if (!okno) { dodajPozaOknem(kat === 'drugi' || (!pewne && p.kat === 'drugi') ? 'popoDrugi' : 'popoWlasna', w, baza.obiekt, opisOkna, 'popołudniowa', baza.idRof); continue; }
       if (kat === 'drugi' || (!pewne && p.kat === 'drugi')) {
         const okK = pewne && okno;
-        const powodK = !okno ? `godziny ${w.od}–${w.do} poza oknem 17:00–21:59` : !pewne ? `propozycja: obiekt ${DK()}? (${p.powod}) – zatwierdź przypisanie` : undefined;
+        const powodK = !okno ? `godziny ${w.od}–${w.do} poza oknem ${opisOkna}` : !pewne ? `propozycja: obiekt ${DK()}? (${p.powod}) – zatwierdź przypisanie` : undefined;
         zaliczenia.push(decyzja({ ...baza, id: id('popoK'), norma: 'popoDrugi', status: okK ? 'zaliczone' : 'do_decyzji', powod: powodK }));
         continue;
       }
-      const powod = !okno ? `godziny ${w.od}–${w.do} poza oknem 17:00–21:59` : kat !== 'moj' ? nieprzyp ?? 'obiekt nie jest mój' : undefined;
+      const powod = !okno ? `godziny ${w.od}–${w.do} poza oknem ${opisOkna}` : kat !== 'moj' ? nieprzyp ?? 'obiekt nie jest mój' : undefined;
       zaliczenia.push(decyzja({ ...baza, id: id('popo'), norma: 'popoWlasna', status: ok ? 'zaliczone' : 'do_decyzji', powod }));
     } else if (rodzaj === 'noc') {
-      const okno = wOknieNocnym(w.od, w.do);
-      if (!okno) { dodajPozaOknem(kat === 'drugi' || (!pewne && p.kat === 'drugi') ? 'nocDrugi' : 'nocWlasna', w, baza.obiekt, '22:00–05:59', 'nocna', baza.idRof); continue; }
+      const kontynuacja = naMinuty(w.od) >= GODZINA_DOBY && baza.data < w.data;
+      const okno = wOknieNocnym(w.od, w.do) || kontynuacja;
+      if (!okno) { dodajPozaOknem(kat === 'drugi' || (!pewne && p.kat === 'drugi') ? 'nocDrugi' : 'nocWlasna', w, baza.obiekt, '22:00–06:59', 'nocna', baza.idRof); continue; }
       if (kat === 'drugi' || (!pewne && p.kat === 'drugi')) {
         const ok = pewne && okno;
-        const powod = !okno ? `godziny ${w.od}–${w.do} poza oknem 22:00–05:59` : !pewne ? `propozycja: obiekt ${DK()}? (${p.powod}) – zatwierdź przypisanie` : undefined;
+        const powod = !okno ? `godziny ${w.od}–${w.do} poza oknem 22:00–06:59` : !pewne ? `propozycja: obiekt ${DK()}? (${p.powod}) – zatwierdź przypisanie` : undefined;
         zaliczenia.push(decyzja({ ...baza, id: id('nocK'), norma: 'nocDrugi', status: ok ? 'zaliczone' : 'do_decyzji', powod }));
       } else {
         const ok = kat === 'moj' && okno;
-        const powod = !okno ? `godziny ${w.od}–${w.do} poza oknem 22:00–05:59` : kat !== 'moj' ? nieprzyp ?? `obiekt nie jest mój ani ${DK()}` : undefined;
+        const powod = !okno ? `godziny ${w.od}–${w.do} poza oknem 22:00–06:59` : kat !== 'moj' ? nieprzyp ?? `obiekt nie jest mój ani ${DK()}` : undefined;
         zaliczenia.push(decyzja({ ...baza, id: id('noc'), norma: 'nocWlasna', status: ok ? 'zaliczone' : 'do_decyzji', powod }));
       }
     }
@@ -415,8 +576,7 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
     }));
   }
 
-  // --- kandydaci: wizyty w oknie popołudniowym / nocnym na moich obiektach i obiektach DK, ale bez typu normy w ERPS.
-  // Nigdy nie zaliczane automatycznie (zero zgadywania) - trafiają do decyzji z jawnym powodem.
+  // --- kandydaci nocni: wizyta w oknie nocnym bez typu „Kontrola nocna”. Popołudniówki bez właściwego typu nie są kandydatami.
   const wizyty = new Map<string, ErpsWiersz[]>();
   for (const w of wierszeNorm) {
     const k = `${klucz(w.obiekt)}|${w.data}|${w.od}`;
@@ -429,19 +589,17 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
     if (czyBiuro(w)) continue;
     const p = przyp(w.obiekt);
     if (!(p.pewnosc === 'reczne' || p.pewnosc === 'auto') || (p.kat !== 'moj' && p.kat !== 'drugi')) continue;
-    // kandydat tylko, gdy wizyta ZACZYNA się w oknie (samo zahaczenie o 17:00 to zwykle koniec dziennej kontroli)
     const start = naMinuty(w.od);
-    const noc = start >= 22 * 60 || start < 6 * 60;
-    const popo = !noc && start >= 17 * 60;
-    if (!noc && !popo) continue;
-    const norma: NormaId = noc ? (p.kat === 'drugi' ? 'nocDrugi' : 'nocWlasna') : p.kat === 'drugi' ? 'popoDrugi' : 'popoWlasna';
+    const noc = start >= 22 * 60 || start < 7 * 60;
+    if (!noc) continue;
+    const norma: NormaId = p.kat === 'drugi' ? 'nocDrugi' : 'nocWlasna';
     const dzien = dataRozliczenia(w.data, w.od);
-    if (zaliczenia.some((z) => z.norma === norma && z.data === dzien && (z.status === 'zaliczone' || z.id.startsWith('ERPS:kand-')))) continue; // dzień już zaliczony albo ma kandydata
+    if (zaliczenia.some((z) => z.norma === norma && z.data === dzien && (z.status === 'zaliczone' || z.id.startsWith('ERPS:kand-')))) continue;
     const typy = [...new Set(grupa.map((x) => x.typ).filter(Boolean))].join(', ');
     zaliczenia.push(decyzja({
-      id: `ERPS:kand-${norma}:${klucz(w.obiekt)}:${w.data}:${w.od}`, norma, data: dataRozliczenia(w.data, w.od), od: w.od, do: w.do, minuty: w.minuty,
+      id: `ERPS:kand-${norma}:${klucz(w.obiekt)}:${w.data}:${w.od}`, norma, data: dzien, od: w.od, do: w.do, minuty: w.minuty,
       obiekt: etykieta(w, p), idRof: p.idRof, zrodlo: 'erps', status: 'do_decyzji',
-      powod: `wizyta ${w.od}–${w.do} w oknie ${noc ? 'nocnym' : 'popołudniowym'}, ale w ERPS bez typu „Kontrola ${noc ? 'nocna' : 'popołudniowa'}” (typy: ${typy || 'brak'}) – zalicz, jeśli to była ta kontrola`,
+      powod: `wizyta ${w.od}–${w.do} w oknie nocnym, ale w ERPS bez typu „Kontrola nocna” (typy: ${typy || 'brak'}) – zalicz, jeśli to była ta kontrola`,
     }));
   }
 
@@ -467,7 +625,7 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
     const kl = (z: Zaliczenie) => (n.jednostka === 'dzien' ? z.data : `${z.idRof ?? klucz(z.obiekt)}|${z.data}`);
     const zErps = new Set(poz.filter((z) => z.zrodlo === 'erps' && z.status === 'zaliczone').map(kl));
     for (const z of poz) if (z.zrodlo === 'reczne' && zErps.has(kl(z))) z.rowniezErps = true;
-    const klucze = new Set(poz.filter((z) => z.status === 'zaliczone').map(kl));
+    const klucze = new Set(poz.filter((z) => z.status === 'zaliczone' && !z.id.startsWith('ERPS:kand-popo')).map(kl));
     const celBazowy = celNormy(cfg, n.id);
     const cel = opcje.cele?.[n.id] ?? celBazowy;
     return { norma: n, cel, celBazowy, wykonano: klucze.size, brakuje: Math.max(0, cel - klucze.size), pozycje: poz };
@@ -501,7 +659,127 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   const normyWykonane = Math.min(normyCel, normy.reduce((s, n) => s + Math.min(n.cel, n.wykonano), 0));
   const pozycjeRazem = obiekty.reduce((s, o) => s + o.pozycje.filter((p) => p.stan !== 'nie_dotyczy').length, 0);
   const pozycjeBrak = obiekty.reduce((s, o) => s + o.brakuje, 0);
-  return { okres: dane.okres, normy, obiekty, alerty, czas, nieprzypisane, podsumowanie: { normyWykonane, normyCel, pozycjeBrak, pozycjeRazem } };
+  const dzis = opcje.dzis ?? new Date().toISOString().slice(0, 10);
+  const rof = stanRof(dane, dzis);
+  const konwoje = stanKonwojow(opcje.konwoje ?? [], dane.okres);
+  const pokrycie = pokrycieObiektow(wierszeNorm, cfg, dane.okres, przyp);
+  const minGodzin = stanMinGodzin(wierszeNorm, cfg, dane.okres, przyp);
+  const warunekWeekendu = stanWeekendu(normy, normyWykonane, normyCel, dane.planWeekend);
+  return { okres: dane.okres, normy, obiekty, alerty, czas, nieprzypisane, podsumowanie: { normyWykonane, normyCel, pozycjeBrak, pozycjeRazem }, rof, konwoje, pokrycie, minGodzin, warunekWeekendu };
+}
+
+function stanWeekendu(normy: StanNormy[], normyWykonane: number, normyCel: number, plan?: NormaId): WarunekWeekendu {
+  const cztery = normy.filter((n) => NORMY_WEEKEND.includes(n.norma.id));
+  const trafienia = cztery.flatMap((n) => n.pozycje.filter((p) => p.status === 'zaliczone' && czyDzienWolny(p.data)).map((p) => ({ norma: n.norma.id, nazwa: n.norma.nazwa, data: p.data })))
+    .sort((a, b) => a.data.localeCompare(b.data) || a.nazwa.localeCompare(b.nazwa, 'pl'));
+  const traf = trafienia[0];
+  const czteryWykonane = cztery.every((n) => n.cel === 0 || n.wykonano >= n.cel);
+  const spelniony = !!traf;
+  const tekst = spelniony
+    ? `Weekend: spełniony - ${traf!.nazwa}, ${fmtData(traf!.data)}`
+    : 'Weekend: brakuje - jedna z czterech musi być w weekend lub święto';
+  const planOk = plan && NORMY_WEEKEND.includes(plan) ? plan : undefined;
+  return { spelniony, norma: traf?.norma, nazwa: traf?.nazwa, data: traf?.data, czteryWykonane, kompletny: normyWykonane >= normyCel && spelniony, plan: planOk, tekst };
+}
+
+function ostatniDzienMiesiaca(okres: string): string {
+  const [r, m] = okres.split('-').map(Number);
+  const d = new Date(Date.UTC(r, m, 0));
+  return d.toISOString().slice(0, 10);
+}
+
+function stanRof(dane: DaneKontroli, dzis: string): StanRof[] {
+  const termin15 = `${dane.okres}-15`;
+  const terminKon = ostatniDzienMiesiaca(dane.okres);
+  const poz = (id: 'do15' | 'koniec', nazwa: string, termin: string, p?: PotwierdzenieRof): StanRof => ({
+    id, nazwa, termin, zrobione: !!p, poTerminie: !p && dzis > termin, data: p?.data, uwagi: p?.uwagi,
+  });
+  return [
+    poz('do15', 'ROF do 15. dnia', termin15, dane.rof?.do15),
+    poz('koniec', 'ROF do końca miesiąca', terminKon, dane.rof?.koniec),
+  ];
+}
+
+function stanKonwojow(lista: Konwoj[], okres: string): StanKonwojow {
+  const wpisy = lista.filter((k) => k.data.startsWith(okres) || !k.odrobiono || (k.odrobiono ?? '') >= `${okres}-01`);
+  const saldo = lista.filter((k) => !k.odrobiono && k.data.slice(0, 7) <= okres).length;
+  return { saldo, wpisy: [...wpisy].sort((a, b) => a.data.localeCompare(b.data) || a.id.localeCompare(b.id)) };
+}
+
+function wlasneAktywne(cfg: Config): ObiektConfig[] {
+  return cfg.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj');
+}
+
+function pokrycieObiektow(wiersze: ErpsWiersz[], cfg: Config, okres: string, przyp: (n: string) => Przypisanie): PokrycieObiektu[] {
+  const cel = celPokrycia(cfg);
+  const dni = new Map<number, Map<string, [number, number][]>>();
+  for (const w of wiersze) {
+    if (czyBiuro(w)) continue;
+    const p = przyp(w.obiekt);
+    if (!(p.pewnosc === 'auto' || p.pewnosc === 'reczne') || p.kat !== 'moj' || p.idRof === undefined) continue;
+    const data = dataRozliczenia(w.data, w.od);
+    if (!data.startsWith(okres)) continue;
+    if (!dni.has(p.idRof)) dni.set(p.idRof, new Map());
+    const m = dni.get(p.idRof)!;
+    if (!m.has(data)) m.set(data, []);
+    const przed = przedzial(w.od, w.do);
+    const przes = data === w.data ? przed : [przed[0] + 1440, przed[1] + 1440] as [number, number];
+    m.get(data)!.push(przes);
+  }
+  return wlasneAktywne(cfg).map((o) => {
+    let jest = 0;
+    for (const p of dni.get(o.idRof)?.values() ?? []) jest += scalPrzerwa(p, PRZERWA_POKRYCIA);
+    return { idRof: o.idRof, nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof), jest, cel, brakuje: Math.max(0, cel - jest) };
+  }).sort((a, b) => b.brakuje - a.brakuje || a.jest - b.jest || a.nazwa.localeCompare(b.nazwa, 'pl'));
+}
+
+function scalPrzerwa(p: [number, number][], luka: number): number {
+  if (!p.length) return 0;
+  const s = [...p].sort((a, b) => a[0] - b[0]);
+  let n = 1, koniec = s[0][1];
+  for (let i = 1; i < s.length; i++) {
+    if (s[i][0] > koniec + luka) n++;
+    koniec = Math.max(koniec, s[i][1]);
+  }
+  return n;
+}
+
+function stanMinGodzin(wiersze: ErpsWiersz[], cfg: Config, okres: string, przyp: (n: string) => Przypisanie): StanMinGodzin[] {
+  const minuty = new Map<number, [number, number][]>();
+  const daty = new Map<string, [number, number][]>();
+  for (const w of wiersze) {
+    if (czyBiuro(w)) continue;
+    const p = przyp(w.obiekt);
+    if (!(p.pewnosc === 'auto' || p.pewnosc === 'reczne') || p.kat !== 'moj' || p.idRof === undefined) continue;
+    const data = dataRozliczenia(w.data, w.od);
+    if (!data.startsWith(okres)) continue;
+    const k = `${p.idRof}|${data}`;
+    if (!daty.has(k)) daty.set(k, []);
+    const przed = przedzial(w.od, w.do);
+    daty.get(k)!.push(data === w.data ? przed : [przed[0] + 1440, przed[1] + 1440]);
+  }
+  for (const [k, p] of daty) {
+    const id = +k.split('|')[0];
+    if (!minuty.has(id)) minuty.set(id, []);
+    minuty.get(id)!.push(...p);
+  }
+  return cfg.obiekty.filter((o) => typeof o.minGodzin === 'number' && o.minGodzin > 0 && o.status !== 'nieaktywny' && o.status !== 'nie_moj').map((o) => {
+    const p = minuty.get(o.idRof) ?? [];
+    const min = p.length ? scalMinuty(p) : 0;
+    const jest = Math.round((min / 60) * 100) / 100;
+    const minH = o.minGodzin!;
+    return { idRof: o.idRof, nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof), min: minH, jest, brakuje: Math.max(0, Math.round((minH - jest) * 100) / 100) };
+  }).sort((a, b) => b.brakuje - a.brakuje || a.nazwa.localeCompare(b.nazwa, 'pl'));
+}
+
+function scalMinuty(p: [number, number][]): number {
+  const s: [number, number][] = [];
+  for (const x of [...p].sort((a, b) => a[0] - b[0])) {
+    const l = s[s.length - 1];
+    if (l && x[0] <= l[1]) l[1] = Math.max(l[1], x[1]);
+    else s.push([...x]);
+  }
+  return s.reduce((a, [x, y]) => a + (y - x), 0);
 }
 
 function checklista(dane: DaneKontroli, cfg: Config, poprzedni: DaneKontroli | undefined, przyp: (n: string) => Przypisanie, odpuszczenia = 0): ObiektKontroli[] {
@@ -705,7 +983,7 @@ export function planTygodnia(w: WynikKontroli, start: string, wolne: Map<string,
   const brak = (id: NormaId) => w.normy.find((n) => n.norma.id === id)?.brakuje ?? 0;
   const wDni = dni.filter((d) => d.data <= ostatniDzien && !d.wolne);
   const pick = (pref: string[]) => wDni.find((d) => pref.includes(d.dzien) && d.normy.length < 2) ?? wDni.find((d) => d.normy.length < 2);
-  const OKNA: Partial<Record<NormaId, [string, string]>> = { popoWlasna: ['17:00', '22:00'], nocWlasna: ['22:00', '06:00'], nocDrugi: ['22:00', '06:00'] };
+  const OKNA: Partial<Record<NormaId, [string, string]>> = { popoWlasna: ['17:00', '22:00'], popoDrugi: ['17:00', '22:00'], nocWlasna: ['22:00', '07:00'], nocDrugi: ['22:00', '07:00'] };
   const dodaj = (id: NormaId, pref: string[], tekst: (d: DzienPlanu) => string) => {
     for (let i = 0; i < brak(id); i++) {
       const d = pick(pref);
@@ -716,14 +994,42 @@ export function planTygodnia(w: WynikKontroli, start: string, wolne: Map<string,
     }
   };
   const naTrasie = (d: DzienPlanu) => (d.trasy[0] ? ` – np. przy ${d.trasy[0].trasa.startsWith('Osobno:') ? d.trasy[0].obiekty[0].nazwa : `trasie ${d.trasy[0].trasa}`}` : '');
-  dodaj('popoWlasna', ['wtorek', 'czwartek'], (d) => `Popołudniówka własna 17:00–21:59${naTrasie(d)}`);
-  dodaj('nocWlasna', ['środa', 'czwartek'], () => 'Kontrola nocna własna 22:00–05:59');
-  dodaj('nocDrugi', ['wtorek', 'środa'], () => `Noc na obiektach: ${DK()} (22:00–05:59)`);
+  const weekendDni = dni.filter((d) => (d.dzien === 'sobota' || d.dzien === 'niedziela' || sw.has(d.data)) && d.data <= ostatniDzien && !d.wolne && d.data.startsWith(w.okres));
+  const planWeekend = w.warunekWeekendu.plan && NORMY_WEEKEND.includes(w.warunekWeekendu.plan) ? w.warunekWeekendu.plan : NORMY_WEEKEND.find((id) => brak(id) > 0);
+  let weekendZaplanowany = w.warunekWeekendu.spelniony;
+  const tekstWeekendu = (id: NormaId) => id === 'popoWlasna' ? 'Popołudniówka własna w weekend / święto (typ „Kontrola popołudniowa”)'
+    : id === 'popoDrugi' ? `Popołudniówka u ${DK()} w weekend / święto (typ „Kontrola popołudniowa”)`
+    : id === 'nocWlasna' ? 'Kontrola nocna własna w weekend / święto'
+    : `Noc na obiektach: ${DK()} w weekend / święto`;
+  if (!weekendZaplanowany && weekendDni.length && planWeekend) {
+    const d = weekendDni.find((x) => x.dzien === 'sobota') ?? weekendDni[0];
+    const t = tekstWeekendu(planWeekend);
+    d.normy.push(t);
+    (d.normyOkna ??= []).push({ tekst: t });
+    weekendZaplanowany = true;
+  } else if (!w.warunekWeekendu.spelniony && !weekendDni.length) {
+    uwagi.push('Warunek weekendu: w tym tygodniu nie ma weekendu ani święta w wybranym miesiącu – zaplanuj jedną z czterech kontroli na kolejny weekend.');
+  }
+  const dodajPozaWeekend = (id: NormaId, pref: string[], tekst: (d: DzienPlanu) => string) => {
+    const juz = !w.warunekWeekendu.spelniony && planWeekend === id && weekendZaplanowany && brak(id) > 0 ? 1 : 0;
+    for (let i = juz; i < brak(id); i++) {
+      const d = pick(pref);
+      if (!d) { uwagi.push(`${NORMA[id].nazwa}: brak dnia w tym tygodniu przed końcem miesiąca.`); return; }
+      const t = tekst(d);
+      d.normy.push(t);
+      (d.normyOkna ??= []).push({ tekst: t, od: OKNA[id]?.[0], do: OKNA[id]?.[1] });
+    }
+  };
+  dodajPozaWeekend('popoWlasna', ['wtorek', 'czwartek'], (d) => `Popołudniówka własna 17:00–21:59${naTrasie(d)}`);
+  dodajPozaWeekend('popoDrugi', ['poniedziałek', 'czwartek'], () => `Popołudniówka u ${DK()} (typ „Kontrola popołudniowa”)`);
+  dodajPozaWeekend('nocWlasna', ['środa', 'czwartek'], () => 'Kontrola nocna własna 22:00–06:59');
+  dodajPozaWeekend('nocDrugi', ['wtorek', 'środa'], () => `Noc na obiektach: ${DK()} (22:00–06:59)`);
   dodaj('drugaZmiana', ['poniedziałek', 'środa'], (d) => `Druga zmiana${naTrasie(d)}`);
   dodaj('rotacja', ['poniedziałek', 'piątek'], (d) => `Rotacja (zmiana pary) – godzina zmiany wg grafiku${naTrasie(d)}`);
   dodaj('obserwacja', ['wtorek', 'czwartek'], () => 'Obserwacja min. 30 min');
   dodaj('prowokacja', ['środa', 'piątek'], () => 'Prowokacja na obiekcie innego kierownika');
 
+  if (!w.warunekWeekendu.spelniony && w.warunekWeekendu.czteryWykonane) uwagi.push('Cztery normy popołudniowe i nocne są wykonane, ale żadna w weekend lub święto – miesiąc nie jest jeszcze kompletny.');
   const sumaN = w.normy.reduce((s, n) => s + n.brakuje, 0);
   if (sumaN && dniDoKonca <= 7) uwagi.push(`Do końca miesiąca ${dniDoKonca} dni, brakuje ${sumaN} kontroli normowych.`);
   return { od: start, do: dodajDni(start, 6), dniDoKonca, dni, uwagi };
@@ -768,14 +1074,32 @@ export function tekstZestawienia(w: WynikKontroli): string {
     });
     l.push(`- ${o.nazwa}: ${t.join('; ')}`);
   }
+  l.push('', w.warunekWeekendu.tekst);
+  if (!w.warunekWeekendu.kompletny && w.podsumowanie.normyWykonane >= w.podsumowanie.normyCel) l.push('Miesiąc nie jest jeszcze kompletny: brak kontroli w weekend lub święto.');
+  l.push('', 'ROF (poza licznikiem kontroli):');
+  for (const r of w.rof) l.push(`- ${r.nazwa}: ${r.zrobione ? `zrobione ${r.data ? fmtData(r.data) : ''}`.trim() : r.poTerminie ? `brak – po terminie (do ${fmtData(r.termin)})` : `brak (termin ${fmtData(r.termin)})`}`);
+  l.push('', `Konwoje do odrobienia: saldo ${w.konwoje.saldo}`);
+  for (const k of w.konwoje.wpisy) l.push(`- ${fmtData(k.data)} · ${k.czasMin} min${k.uwagi ? ` · ${k.uwagi}` : ''} · ${k.odrobiono ? `odrobiono ${fmtData(k.odrobiono)}` : 'nieodrobiony'}`);
+  l.push('', 'Pokrycie obiektów (wizyty w miesiącu):');
+  for (const p of w.pokrycie) l.push(`- ${p.nazwa}: ${p.jest}/${p.cel}${p.brakuje ? ` (brakuje ${p.brakuje})` : ''}`);
+  if (w.minGodzin.length) {
+    l.push('', 'Minimalna liczba godzin na obiekcie:');
+    for (const g of w.minGodzin) l.push(`- ${g.nazwa}: ${g.jest}/${g.min} h${g.brakuje ? ` (brakuje ${g.brakuje} h)` : ''}`);
+  }
   return l.join('\n');
 }
 
 export function tekstLicznika(w: WynikKontroli): string {
-  const l = [`Licznik norm ${w.okres}: ${w.podsumowanie.normyWykonane}/${w.podsumowanie.normyCel}`];
+  const l = [`Licznik norm ${w.okres}: ${w.podsumowanie.normyWykonane}/${w.podsumowanie.normyCel}`, w.warunekWeekendu.tekst];
+  if (!w.warunekWeekendu.spelniony && w.warunekWeekendu.czteryWykonane) l.push('Miesiąc nie jest jeszcze kompletny: żadna z czterech norm nie wypadła w weekend lub święto.');
   for (const n of w.normy.filter((x) => x.cel > 0 || x.celBazowy > 0)) l.push(`- ${n.norma.nazwa}: ${n.wykonano}/${n.cel}${n.cel !== n.celBazowy ? ` (norma bazowa ${n.celBazowy})` : ''}${n.brakuje ? ` (brakuje ${n.brakuje})` : ' ✓'}`);
   const doDecyzji = w.normy.reduce((s, n) => s + n.pozycje.filter((p) => p.status === 'do_decyzji').length, 0);
   if (doDecyzji) l.push(`Do decyzji: ${doDecyzji} wpisów ERPS (niezaliczone do czasu wyjaśnienia).`);
   l.push(`Obiekty: brakuje ${w.podsumowanie.pozycjeBrak} z ${w.podsumowanie.pozycjeRazem} pozycji miesięcznych.`);
+  for (const r of w.rof) l.push(`- ${r.nazwa}: ${r.zrobione ? 'zrobione' : r.poTerminie ? 'po terminie' : `termin ${fmtData(r.termin)}`}`);
+  l.push(`Konwoje nieodrobione: ${w.konwoje.saldo}`);
+  const brakP = w.pokrycie.filter((p) => p.brakuje > 0);
+  l.push(`Pokrycie obiektów: ${w.pokrycie.filter((p) => p.brakuje === 0).length}/${w.pokrycie.length} obiektów z pełną liczbą wizyt${brakP.length ? `; najbardziej zaległe: ${brakP.slice(0, 3).map((p) => `${p.nazwa} ${p.jest}/${p.cel}`).join(', ')}` : ''}.`);
+  for (const g of w.minGodzin) l.push(`- ${g.nazwa}: ${g.jest}/${g.min} h${g.brakuje ? ` (brakuje ${g.brakuje} h)` : ' ✓'}`);
   return l.join('\n');
 }

@@ -41,7 +41,14 @@ export async function eksportujKontrole(w: WynikKontroli): Promise<ArrayBuffer> 
   const suma = l.addRow(['RAZEM', { formula: `SUM(B2:B${k})`, result: sB }, { formula: `SUMPRODUCT((C2:C${k}>B2:B${k})*B2:B${k}+(C2:C${k}<=B2:B${k})*C2:C${k})`, result: sC }, { formula: `SUM(D2:D${k})`, result: sD }]);
   suma.font = { bold: true };
   l.addRow([]);
-  l.addRow(['Wykonano liczone unikalnie: popołudniówki, noce, druga zmiana – dni; pozostałe – obiekt + dzień. Doba 7:00–7:00.']).font = { italic: true, color: { argb: 'FF6B7280' } };
+  l.addRow(['Wykonano liczone unikalnie: popołudniówki, noce, druga zmiana – dni; pozostałe – obiekt + dzień. Doba 7:00–7:00. Popołudniówka tylko przy typie „Kontrola popołudniowa”.']).font = { italic: true, color: { argb: 'FF6B7280' } };
+  l.addRow([w.warunekWeekendu.tekst]).font = { italic: true, color: { argb: w.warunekWeekendu.spelniony ? 'FF15803D' : 'FFB91C1C' } };
+  l.addRow([]);
+  l.addRow(['Pozycje poza licznikiem kontroli']).font = { bold: true };
+  for (const r of w.rof) l.addRow([r.nazwa, r.termin, r.zrobione ? 'zrobione' : r.poTerminie ? 'po terminie' : 'brak', r.data ?? '']);
+  l.addRow(['Konwoje nieodrobione', w.konwoje.saldo]);
+  l.addRow(['Pokrycie obiektów (pełne)', `${w.pokrycie.filter((p) => p.brakuje === 0).length}/${w.pokrycie.length}`]);
+  for (const g of w.minGodzin) l.addRow([`Min. godzin: ${g.nazwa}`, g.min, g.jest, g.brakuje]);
 
   // --- Kontrole (wszystkie wpisy)
   const kk = arkusz(wb, 'Kontrole', [{ header: 'Data rozliczenia', width: 15 }, { header: 'Od', width: 7 }, { header: 'Do', width: 7 }, { header: 'Rodzaj', width: 26 }, { header: 'Obiekt', width: 36 }, { header: 'Źródło', width: 9 }, { header: 'Status', width: 12 }, { header: 'Uwagi', width: 60 }]);
@@ -94,6 +101,22 @@ export async function eksportujKontrole(w: WynikKontroli): Promise<ArrayBuffer> 
   [4, 5, 6].forEach((n) => (sc.getCell(n).numFmt = '0.00'));
   c.addRow([]);
   c.addRow(['Rozpiętość obejmuje dojazdy i przerwy, których ERPS nie rejestruje – to nie jest rozliczenie czasu pracy.']).font = { italic: true, color: { argb: 'FF6B7280' } };
+
+  const rof = arkusz(wb, 'ROF', [{ header: 'Pozycja', width: 28 }, { header: 'Termin', width: 14 }, { header: 'Stan', width: 14 }, { header: 'Data', width: 14 }, { header: 'Uwagi', width: 40 }]);
+  for (const r of w.rof) rof.addRow([r.nazwa, dataPl(r.termin), r.zrobione ? 'zrobione' : r.poTerminie ? 'po terminie' : 'brak', r.data ? dataPl(r.data) : '', r.uwagi ?? '']);
+
+  const kw = arkusz(wb, 'Konwoje', [{ header: 'Data', width: 14 }, { header: 'Czas [min]', width: 12 }, { header: 'Uwagi', width: 40 }, { header: 'Odrobiono', width: 14 }, { header: 'Stan', width: 14 }]);
+  for (const k of w.konwoje.wpisy) kw.addRow([dataPl(k.data), k.czasMin, k.uwagi, k.odrobiono ? dataPl(k.odrobiono) : '', k.odrobiono ? 'odrobiony' : 'nieodrobiony']);
+  kw.addRow([]);
+  kw.addRow(['Saldo nieodrobionych', w.konwoje.saldo]).font = { bold: true };
+
+  const pk = arkusz(wb, 'Pokrycie', [{ header: 'Obiekt', width: 28 }, { header: 'Jest', width: 8 }, { header: 'Cel', width: 8 }, { header: 'Brakuje', width: 10 }]);
+  for (const p of w.pokrycie) pk.addRow([p.nazwa, p.jest, p.cel, p.brakuje]);
+
+  if (w.minGodzin.length) {
+    const mg = arkusz(wb, 'Min. godzin', [{ header: 'Obiekt', width: 28 }, { header: 'Jest [h]', width: 10 }, { header: 'Min [h]', width: 10 }, { header: 'Brakuje [h]', width: 12 }]);
+    for (const g of w.minGodzin) mg.addRow([g.nazwa, g.jest, g.min, g.brakuje]);
+  }
 
   return (await wb.xlsx.writeBuffer()) as ArrayBuffer;
 }

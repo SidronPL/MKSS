@@ -8,8 +8,8 @@ import { XLSX_MIME, zapiszPlik } from './util';
 import { eksportujKontrole, eksportujStatystyki, nazwaPlikuKontroli, nazwaPlikuStatystyk } from '../core/eksportKontroli';
 import { MIARY, formatMiary, historiaObiektu, porownaj, statystykaMiesiaca, type KatStat, type StatMiesiaca } from '../core/statystyki';
 import {
-  NORMA, POZYCJE, etykietaTrasy, kluczAliasu, planTygodnia, poczatekTygodnia, tekstZestawienia, tekstLicznika, tekstPlanu,
-  type AlertKontroli, type NormaId, type ObiektKontroli, type PozycjaMies, type StanNormy, type WpisReczny,
+  NORMA, NORMY_WEEKEND, POZYCJE, etykietaTrasy, kluczAliasu, planTygodnia, poczatekTygodnia, tekstZestawienia, tekstLicznika, tekstPlanu,
+  type AlertKontroli, type Konwoj, type NormaId, type ObiektKontroli, type PozycjaMies, type StanNormy, type WpisReczny,
 } from '../core/kontrole';
 import type { Config, KategoriaObiektu } from '../core/types';
 import { DK } from '../core/etykiety';
@@ -101,7 +101,7 @@ export function Kontrole(ctx: Ctx) {
           </p>
         )}
         <div class="kafle">
-          <div class={`klik ${w.podsumowanie.normyWykonane < w.podsumowanie.normyCel ? 'zolty' : ''}`} onClick={() => setWidok('normy')}><b>{w.podsumowanie.normyWykonane}/{w.podsumowanie.normyCel}</b><span>normy{m.cele.korekta ? ` (baza ${m.cele.bazaSuma})` : ''}</span></div>
+          <div class={`klik ${w.podsumowanie.normyWykonane < w.podsumowanie.normyCel || !w.warunekWeekendu.spelniony ? 'zolty' : ''}`} onClick={() => setWidok('normy')}><b>{w.podsumowanie.normyWykonane}/{w.podsumowanie.normyCel}</b><span>normy{m.cele.korekta ? ` (baza ${m.cele.bazaSuma})` : ''}{!w.warunekWeekendu.spelniony ? ' · brak weekendu' : ''}</span></div>
           <div class={`klik ${w.podsumowanie.pozycjeBrak ? 'zolty' : ''}`} onClick={() => { ctx.ustawPanel(undefined); setWidok('obiekty'); }}><b>{w.podsumowanie.pozycjeBrak}</b><span>braki obiektów ›</span></div>
           <div class={`klik ${doWyjasnienia ? 'czerwony' : ''}`} onClick={() => ctx.setZakladka('wyjasnij')}><b>{doWyjasnienia}</b><span>do wyjaśnienia ›</span></div>
           {dniDoKonca !== undefined && <div><b>{dniDoKonca}</b><span>dni do końca</span></div>}
@@ -157,13 +157,34 @@ function Normy({ ctx, m, odswiez, otworzNieobecnosci }: { ctx: Ctx; m: MiesiacKo
           <button class="przycisk maly" onClick={otworzNieobecnosci}>Szczegóły i wybór</button>
         </div>
       )}
+      <div class={`karta ${m.wynik.warunekWeekendu.spelniony ? '' : 'ostrzezenie'}`}>
+        <div class="norma">
+          <div>
+            <h3>Weekend lub święto</h3>
+            <p class="drobny">{m.wynik.warunekWeekendu.tekst}</p>
+            {!m.wynik.warunekWeekendu.spelniony && m.wynik.warunekWeekendu.czteryWykonane && <p class="zolty">Wszystkie cztery normy są wykonane, ale żadna w weekend lub święto – miesiąc nie jest jeszcze kompletny.</p>}
+            <p class="drobny">Dotyczy popołudniówki własnej, popołudniówki u drugiego kierownika, nocki własnej i nocki u drugiego kierownika. To warunek, nie osobna norma. Liczy się doba 7:00–7:00.</p>
+          </div>
+          <b class={m.wynik.warunekWeekendu.spelniony ? 'ok' : 'zolty'}>{m.wynik.warunekWeekendu.spelniony ? '✓' : 'brak'}</b>
+        </div>
+        <label>Plan weekendu (opcjonalnie, tylko podpowiedź planu)
+          <select value={m.dane.planWeekend ?? ''} onChange={async (e) => {
+            const v = (e.target as HTMLSelectElement).value as NormaId | '';
+            await stan.zapiszKontrole({ ...m.dane, planWeekend: v || undefined });
+            odswiez();
+          }}>
+            <option value="">bez wskazania</option>
+            {NORMY_WEEKEND.map((id) => <option value={id}>{NORMA[id].nazwa}</option>)}
+          </select>
+        </label>
+      </div>
       {m.wynik.normy.map((n: StanNormy, i) => (<>
         {n.celBazowy === 0 && (i === 0 || m.wynik.normy[i - 1].celBazowy > 0) && <h3 class="sekcja">Pozostałe wpisy rejestru (poza normą)</h3>}
         <div class="karta klik" onClick={() => setOtwarta(otwarta === n.norma.id ? '' : n.norma.id)}>
           <div class="norma">
             <div>
               <h3>{n.norma.nazwa}</h3>
-              <p class="drobny">{n.norma.opis}{n.pozycje.some((p) => p.status === 'do_decyzji') ? ` · do decyzji: ${n.pozycje.filter((p) => p.status === 'do_decyzji').length}` : ''}</p>
+              <p class="drobny">{n.norma.opis}{NORMY_WEEKEND.includes(n.norma.id) ? ' · jedna z czterech musi być w weekend lub święto' : ''}{n.pozycje.some((p) => p.status === 'do_decyzji') ? ` · do decyzji: ${n.pozycje.filter((p) => p.status === 'do_decyzji').length}` : ''}</p>
             </div>
             {n.cel === 0 && n.celBazowy > 0 ? <b class="ok">{n.wykonano} <small class="drobny">(odpuszczona – urlop / L4)</small></b> : n.cel > 0 ? <b class={n.brakuje ? 'zolty' : 'ok'}>{n.wykonano}/{n.cel}{n.cel !== n.celBazowy ? <small class="drobny"> (baza {n.celBazowy})</small> : ''}</b> : <b>{n.pozycje.length}</b>}
           </div>
@@ -193,10 +214,151 @@ function Normy({ ctx, m, odswiez, otworzNieobecnosci }: { ctx: Ctx; m: MiesiacKo
           )}
         </div>
       </>))}
+      <DodatkiNorm ctx={ctx} m={m} odswiez={odswiez} />
       <div class="rzad">
         <button onClick={() => kopiuj(tekstLicznika(m.wynik), ctx)}>Kopiuj licznik</button>
         <button onClick={() => setOtwarta('')}>Zwiń</button>
       </div>
+    </>
+  );
+}
+
+function DodatkiNorm({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: () => void }) {
+  const [rofForm, setRofForm] = useState<'do15' | 'koniec' | ''>('');
+  const [rofData, setRofData] = useState(dzisiaj().startsWith(m.okres) ? dzisiaj() : `${m.okres}-01`);
+  const [rofUwagi, setRofUwagi] = useState('');
+  const [konForm, setKonForm] = useState(false);
+  const [kData, setKData] = useState(dzisiaj());
+  const [kCzas, setKCzas] = useState('60');
+  const [kUwagi, setKUwagi] = useState('');
+  const zapiszRof = async (id: 'do15' | 'koniec') => {
+    if (!rofData) return ctx.setKomunikat('Podaj datę potwierdzenia.');
+    const pole = id === 'do15' ? 'do15' : 'koniec';
+    await stan.zapiszKontrole({ ...m.dane, rof: { ...m.dane.rof, [pole]: { data: rofData, uwagi: rofUwagi.trim() || undefined, utworzono: new Date().toISOString() } } });
+    setRofForm('');
+    setRofUwagi('');
+    ctx.setKomunikat('Zapisano potwierdzenie ROF.');
+    odswiez();
+  };
+  const cofnijRof = async (id: 'do15' | 'koniec') => {
+    const rof = { ...m.dane.rof };
+    delete rof[id === 'do15' ? 'do15' : 'koniec'];
+    await stan.zapiszKontrole({ ...m.dane, rof });
+    odswiez();
+  };
+  const dodajKonwoj = async () => {
+    const czas = Number(kCzas);
+    if (!kData || !Number.isFinite(czas) || czas <= 0) return ctx.setKomunikat('Podaj datę i czas trwania w minutach.');
+    const w: Konwoj = { id: crypto.randomUUID(), data: kData, czasMin: Math.round(czas), uwagi: kUwagi.trim(), utworzono: new Date().toISOString() };
+    await stan.zapiszKonwoje([...m.konwoje, w]);
+    setKonForm(false);
+    setKUwagi('');
+    ctx.setKomunikat('Zapisano konwój do odrobienia.');
+    odswiez();
+  };
+  const odrob = async (id: string) => {
+    const d = dzisiaj();
+    await stan.zapiszKonwoje(m.konwoje.map((k) => (k.id === id ? { ...k, odrobiono: d } : k)));
+    odswiez();
+  };
+  const cofnijKon = async (id: string) => {
+    await stan.zapiszKonwoje(m.konwoje.map((k) => (k.id === id ? { ...k, odrobiono: undefined } : k)));
+    odswiez();
+  };
+  return (
+    <>
+      <h3 class="sekcja">ROF – poza licznikiem kontroli</h3>
+      {m.wynik.rof.map((r) => (
+        <div class={`karta ${r.poTerminie ? 'ostrzezenie' : ''}`}>
+          <div class="norma">
+            <div>
+              <h3>{r.nazwa}</h3>
+              <p class="drobny">Termin: {dm(r.termin)}{r.poTerminie ? ' · ' : ''}{r.poTerminie ? <span class="czerwony">po terminie</span> : ''}{r.zrobione && r.data ? ` · potwierdzono ${dm(r.data)}` : ''}</p>
+              {r.uwagi && <p class="drobny">{r.uwagi}</p>}
+            </div>
+            <b class={r.zrobione ? 'ok' : r.poTerminie ? 'czerwony' : 'zolty'}>{r.zrobione ? '✓' : r.poTerminie ? 'po terminie' : 'brak'}</b>
+          </div>
+          {rofForm === r.id ? (
+            <div class="formularz">
+              <label>Data potwierdzenia<input type="date" value={rofData} onInput={(e) => setRofData((e.target as HTMLInputElement).value)} /></label>
+              <label>Uwagi<input value={rofUwagi} onInput={(e) => setRofUwagi((e.target as HTMLInputElement).value)} /></label>
+              <div class="rzad">
+                <button class="glowny" onClick={() => zapiszRof(r.id)}>Zapisz</button>
+                <button onClick={() => setRofForm('')}>Anuluj</button>
+              </div>
+            </div>
+          ) : (
+            <div class="rzad">
+              {!r.zrobione && <button class="glowny" onClick={() => { setRofForm(r.id); setRofData(dzisiaj().startsWith(m.okres) ? dzisiaj() : `${m.okres}-15`); }}>Potwierdź</button>}
+              {r.zrobione && <button onClick={() => cofnijRof(r.id)}>Cofnij potwierdzenie</button>}
+            </div>
+          )}
+        </div>
+      ))}
+
+      <h3 class="sekcja">Konwoje do odrobienia</h3>
+      <div class="karta">
+        <div class="norma">
+          <div>
+            <h3>Saldo nieodrobionych</h3>
+            <p class="drobny">Nieodrobione konwoje przechodzą na kolejne miesiące. Dane zostają na telefonie.</p>
+          </div>
+          <b class={m.wynik.konwoje.saldo ? 'zolty' : 'ok'}>{m.wynik.konwoje.saldo}</b>
+        </div>
+        {m.wynik.konwoje.wpisy.map((k) => (
+          <div class="wpis">
+            <div>
+              <div>{dm(k.data)} · {k.czasMin} min{k.uwagi ? ` · ${k.uwagi}` : ''}</div>
+              <div class="drobny">{k.odrobiono ? `odrobiono ${dm(k.odrobiono)}` : 'nieodrobiony'}</div>
+            </div>
+            {!k.odrobiono ? <button class="przycisk maly" style={{ marginTop: 0 }} onClick={() => odrob(k.id)}>Odrobiono</button> : <button class="przycisk maly" style={{ marginTop: 0 }} onClick={() => cofnijKon(k.id)}>Cofnij</button>}
+          </div>
+        ))}
+        {!m.wynik.konwoje.wpisy.length && <p class="drobny">Brak wpisów.</p>}
+        {konForm ? (
+          <div class="formularz">
+            <label>Data<input type="date" value={kData} onInput={(e) => setKData((e.target as HTMLInputElement).value)} /></label>
+            <label>Czas trwania (min)<input inputMode="numeric" value={kCzas} onInput={(e) => setKCzas((e.target as HTMLInputElement).value)} /></label>
+            <label>Uwagi<input value={kUwagi} onInput={(e) => setKUwagi((e.target as HTMLInputElement).value)} /></label>
+            <div class="rzad">
+              <button class="glowny" onClick={dodajKonwoj}>Zapisz</button>
+              <button onClick={() => setKonForm(false)}>Anuluj</button>
+            </div>
+          </div>
+        ) : <button class="glowny" style={{ marginTop: 8 }} onClick={() => setKonForm(true)}>+ Konwój</button>}
+      </div>
+
+      <h3 class="sekcja">Pokrycie obiektów</h3>
+      <p class="drobny">Domyślnie {m.wynik.pokrycie[0]?.cel ?? 4} wizyty w miesiącu na każdy własny aktywny obiekt. Ta sama doba i przerwa do ok. 4 h = jedna wizyta. Najbardziej zaległe najpierw.</p>
+      {m.wynik.pokrycie.map((p) => (
+        <div class="karta">
+          <div class="norma">
+            <div>
+              <h3>{p.nazwa}</h3>
+              <p class="drobny">{p.brakuje ? `brakuje ${p.brakuje}` : 'jest'}</p>
+            </div>
+            <b class={p.brakuje ? 'zolty' : 'ok'}>{p.jest}/{p.cel}</b>
+          </div>
+          <div class={`pasek ${p.brakuje ? 'brak' : ''}`}><i style={{ width: `${Math.min(100, p.cel ? (100 * p.jest) / p.cel : 100)}%` }} /></div>
+        </div>
+      ))}
+      {!m.wynik.pokrycie.length && <div class="karta">Brak własnych aktywnych obiektów.</div>}
+
+      {m.wynik.minGodzin.length > 0 && <>
+        <h3 class="sekcja">Minimalna liczba godzin na obiekcie</h3>
+        {m.wynik.minGodzin.map((g) => (
+          <div class="karta">
+            <div class="norma">
+              <div>
+                <h3>{g.nazwa}</h3>
+                <p class="drobny">{g.brakuje ? `brakuje ${g.brakuje} h` : 'norma godzinowa spełniona'}</p>
+              </div>
+              <b class={g.brakuje ? 'zolty' : 'ok'}>{g.jest}/{g.min} h</b>
+            </div>
+            <div class={`pasek ${g.brakuje ? 'brak' : ''}`}><i style={{ width: `${Math.min(100, g.min ? (100 * g.jest) / g.min : 100)}%` }} /></div>
+          </div>
+        ))}
+      </>}
     </>
   );
 }
@@ -219,8 +381,8 @@ function OznaczNorme({ ctx, m, norma, gotowe }: { ctx: Ctx; m: MiesiacKontroli; 
     if (norma === 'prowokacja' && kat === 'm' && !confirm('Prowokacja na własnym obiekcie – norma dotyczy obiektów innych kierowników. Zapisać mimo to?')) return;
     if ((norma === 'popoWlasna' || norma === 'nocWlasna') && kat === 'k' && !confirm(`Obiekt: ${DK()} przy normie „własna”. Zapisać mimo to?`)) return;
     if (norma === 'nocDrugi' && kat === 'm' && !confirm(`Własny obiekt przy normie „noc u ${DK()}”. Zapisać mimo to?`)) return;
-    if (od && norma === 'popoWlasna' && !(od >= '17:00' && od <= '21:59') && !confirm('Godzina poza oknem 17:00–21:59. Zapisać mimo to?')) return;
-    if (od && (norma === 'nocWlasna' || norma === 'nocDrugi') && !(od >= '22:00' || od <= '05:59') && !confirm('Godzina poza oknem 22:00–05:59. Zapisać mimo to?')) return;
+    if (od && (norma === 'popoWlasna' || norma === 'popoDrugi') && !(od >= '17:00' && od <= '21:59') && !confirm('Godzina poza oknem 17:00–21:59 dnia roboczego. W dzień wolny popołudniówka liczy się o każdej godzinie. Zapisać mimo to?')) return;
+    if (od && (norma === 'nocWlasna' || norma === 'nocDrugi') && !(od >= '22:00' || od <= '06:59') && !confirm('Godzina poza oknem 22:00–06:59. Zapisać mimo to?')) return;
     if (obiekt === 'inny' && !tekst.trim()) return ctx.setKomunikat('Wpisz nazwę obiektu.');
     const w: WpisReczny = { id: crypto.randomUUID(), norma, data, od: od || undefined, do: doG || undefined, idRof, obiektTekst: obiekt === 'inny' ? tekst.trim() : undefined, uwagi: uwagi.trim(), utworzono: new Date().toISOString() };
     await stan.zapiszKontrole({ ...m.dane, reczne: [...m.dane.reczne, w] });
@@ -525,6 +687,7 @@ function Plan({ ctx, m, sp, mag }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx
       <div class="karta">
         <label>Tydzień od (poniedziałek)<input type="date" value={start} onInput={(e) => setStart((e.target as HTMLInputElement).value)} /></label>
         <p class="drobny">Propozycja z braków w wybranym miesiącu. Twoje urlopy / L4 (zakładka Nieobecności) są wyłączone z planu. Nie uwzględnia grafików ani kalendarza – do korekty przed wpisaniem do kalendarza.</p>
+        <p class={m.wynik.warunekWeekendu.spelniony ? 'ok' : 'zolty'}>{m.wynik.warunekWeekendu.tekst}</p>
         {p.uwagi.map((u) => <p class="zolty">{u}</p>)}
       </div>
       {p.dni.filter((d) => d.trasy.length || d.normy.length || d.wolne).map((d) => (
