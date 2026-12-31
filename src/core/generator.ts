@@ -1,10 +1,11 @@
 // Lokalny generator notatek ze spotkań i pism o zabezpieczenia. Bez AI i bez sieci.
 import type { ErpsAnkieta } from './erps';
-import type { Config, NotionObiekt, RofRow } from './types';
+import type { Config, NotionObiekt, ObiektConfig, RofRow } from './types';
 import { przypiszObiekt, type DaneKontroli } from './kontrole';
 import { klucz } from './text';
 
 export const PROG_PODOBIENSTWA = 0.22;
+export const PROG_OSTRZEZENIA = 0.8;
 export const MIN_ZNAKOW = 350;
 export const CEL_MIN = 400;
 export const CEL_MAX = 480;
@@ -34,19 +35,18 @@ const SRODEK = [
   'Omówiliśmy sposób przekazywania uwag między zmianami bez zbędnej zwłoki.',
   'Zwróciliśmy uwagę na miejsca, w których obchód bywa krótszy niż zakłada instrukcja.',
   'Klient oczekiwał spokojnej informacji zwrotnej po kolejnej kontroli.',
-  'Drobne usterki mają być zgłaszane od razu, a nie dopiero na następnym spotkaniu.',
+  'Drobne uwagi mają być zgłaszane od razu, a nie dopiero na następnym spotkaniu.',
   'Poruszyliśmy widoczność posterunku i możliwość szybkiego kontaktu z pracownikiem.',
   'Sprawdziliśmy, czy książka służby jest prowadzona czytelnie i na bieżąco.',
   'Rozmowa objęła także czas reakcji na zgłoszenie z terenu obiektu.',
   'Porządek w pomieszczeniu służby pozostaje elementem codziennej kontroli.',
-  'Omówiliśmy dostęp do kluczy i sposób ich zdawania po zakończeniu zmiany.',
-  'Klient pytał o stałość obsady w godzinach największego ruchu.',
-  'Poruszyliśmy sprawność przycisku napadowego i sposób jego sprawdzenia.',
+  'Omówiliśmy przekazanie zmiany i zapis w książce służby po zakończeniu dyżuru.',
+  'Klient pytał, czy kontakt ze zmianą jest możliwy w godzinach największego ruchu.',
+  'Poruszyliśmy sposób sprawdzenia łączności zmiany z kierownikiem.',
   'Rozmowa dotyczyła także szkoleń i potwierdzenia ich w dokumentacji obiektu.',
-  'Dokumentacja obiektu wymaga uzupełnienia tam, gdzie instrukcja albo dziennik szkoleń mają braki.',
-  'Przypomniałem o szkoleniach pracowników i o domknięciu braków w dokumentacji jeszcze w tym miesiącu.',
-  'Przy najbliższej wizycie sprawdzę teczkę obiektu i aktualność instrukcji.',
-  'Szkolenia stanowiskowe potwierdzimy wpisem, jeśli w tym miesiącu jeszcze ich nie odnotowano.',
+  'Rozmowa objęła też szkolenia i to, czy wpisy są prowadzone na bieżąco.',
+  'Przy najbliższej wizycie przejrzę teczkę obiektu razem z instrukcją.',
+  'Szkolenia stanowiskowe potwierdzimy wpisem przy zwykłej kontroli.',
   'Wizerunek służby, umundurowanie i porządek na posterunku zostają stałym punktem kontroli.',
   'Klient zwrócił uwagę na porządek w strefie wejścia i czytelność zasad dla gości.',
   'Zakres ustaleń pozostaje ogólny i dotyczy całego obiektu.',
@@ -56,20 +56,45 @@ const SRODEK = [
   'Ustalenia mają charakter roboczy i zweryfikuję je przy następnej wizycie.',
   'Obserwacja obejmuje całą zmianę, a nie jeden wybrany fragment służby.',
   'Dalszy kontakt będzie rzeczowy i ograniczony do spraw ochrony.',
-  'Monitoring i obraz z kamer omówiliśmy jako sprawę do spokojnego sprawdzenia przy obchodzie.',
-  'Ogrodzenie i dostęp na teren zostają pod obserwacją, zwłaszcza w miejscach słabiej widocznych.',
-  'Oświetlenie ciągów po zmroku wróciło w rozmowie jako warunek bezpiecznego obchodu.',
-  'Zabezpieczenie przeciwpożarowe i dostęp do sprzętu omówiliśmy bez rozstrzygania spraw technicznych na miejscu.',
-  'Kontrola dostępu i rejestr wejść pojawiły się przy uwadze o osobach postronnych.',
-  'Klient pytał, czy zmiana wie, komu można wydać klucz i jak to zapisać.',
-  'Przy bramie ustaliliśmy, że pracownik ma widzieć, kto wchodzi i z jakiego powodu.',
-  'Słabsze światło przy dojściu utrudnia obchód, więc wrócimy do tego przy wieczornej kontroli.',
-  'Kamera przy wjeździe nie zawsze daje czytelny obraz, co klient chce mieć sprawdzone.',
-  'Przerwa w ogrodzeniu była widoczna przy ostatnim obchodzie i wymaga ponownego obejrzenia.',
-  'Gaśnica albo oznakowanie drogi ewakuacji nie były opisane w sposób, który zmiana potrafi wskazać.',
-  'Brak stałej obsady w jednej ze zmian klient uznał za sprawę do szybkiego wyjaśnienia.',
-  'Wejście bez kontroli karty albo listy gości zostawia lukę, którą da się zamknąć prostą procedurą.',
+  'Klient potwierdził, że bieżąca służba przebiega bez nowej sprawy do rozstrzygnięcia na spotkaniu.',
+  'Zapytałem, czy obchód i przekazanie zmiany są dla klienta wystarczająco czytelne.',
+  'Ustaliliśmy, że drobne uwagi będą zbierane przy zwykłych wizytach, a nie tylko na spotkaniu.',
+  'Rozmowa nie wniosła nowej listy spraw i została przy codziennej organizacji służby.',
+  'Potwierdziłem, że kolejne kontrole obejmą obiekt w zwykłym planie miesiąca.',
+  'Klient nie zgłaszał nowej sprawy i rozmowa została przy bieżącym kontakcie.',
+  'Omówiliśmy, czy informacja ze zmiany dociera do klienta w rozsądnym czasie.',
+  'Zostawiłem otwartą możliwość krótkiego kontaktu, jeśli w miesiącu pojawi się nowa uwaga.',
+  'Sprawdziłem z klientem, czy ostatnie wizyty były dla niego wystarczające.',
+  'Rozmowa dotyczyła rytmu służby i tego, czy nic nie wymaga osobnego pisma.',
+  'Przyjąłem, że bez nowej uwagi obiekt zostaje w zwykłej obserwacji.',
+  'Klient zgodził się, że szczegóły ewentualnej sprawy sprawdzimy dopiero na miejscu.',
 ];
+const PROBLEMOWE: Record<RodzajProblemu, string[]> = {
+  cctv: [
+    'Z ankiety albo notatki wynika sprawa monitoringu, więc sprawdzę obraz z kamer przy obchodzie.',
+    'Klient albo kontrola wskazali monitoring i do tego wrócę przy najbliższej wizycie.',
+  ],
+  ogrodzenie: [
+    'Z ankiety albo notatki wynika sprawa ogrodzenia, więc obejrzę je przy najbliższym obchodzie.',
+    'Kontrola wskazała ogrodzenie i zostawiam to do sprawdzenia na miejscu.',
+  ],
+  oswietlenie: [
+    'Z ankiety albo notatki wynika sprawa oświetlenia, więc sprawdzę je przy wieczornej wizycie.',
+    'Kontrola wskazała oświetlenie i wrócę do tego po zmroku.',
+  ],
+  ppoz: [
+    'Z ankiety albo notatki wynika sprawa zabezpieczenia przeciwpożarowego i sprawdzę ją na miejscu.',
+    'Kontrola wskazała zabezpieczenie przeciwpożarowe, bez rozstrzygania tego na spotkaniu.',
+  ],
+  dostep: [
+    'Z ankiety albo notatki wynika sprawa kontroli dostępu i sprawdzę ją przy wejściu.',
+    'Kontrola wskazała kontrolę dostępu, więc wrócę do niej przy najbliższej wizycie.',
+  ],
+  obsada: [
+    'Z ankiety albo notatki wynika sprawa obsady i sprawdzę ciągłość zmian bez wskazywania osób.',
+    'Kontrola wskazała obsadę, więc dopytam o ciągłość służby przy kolejnej wizycie.',
+  ],
+};
 const KONIEC = [
   'Kolejne spotkanie posłuży do sprawdzenia, czy ustalenia są widoczne w codziennej służbie.',
   'Do czasu następnej kontroli obiekt zostaje w bieżącej obserwacji kierownika.',
@@ -103,34 +128,28 @@ type RodzajProblemu = 'cctv' | 'ogrodzenie' | 'oswietlenie' | 'ppoz' | 'dostep' 
 
 const OPIS_PROBLEMU: Record<RodzajProblemu, string[]> = {
   cctv: [
-    'obraz z kamer nie dawał pełnego podglądu terenu',
-    'monitoring nie pozwalał spokojnie sprawdzić, co działo się przy wjeździe',
-    'zapis z kamer był niepełny albo nieczytelny w miejscu, które klient wskazał',
+    'kontrola monitoringu wypadła negatywnie albo została opisana w uwadze',
+    'sprawa kamer wróciła w ankiecie albo w notatce z obiektu',
   ],
   ogrodzenie: [
-    'ogrodzenie nie zamykało terenu w sposób ciągły',
-    'przy ogrodzeniu albo bramie została luka widoczna podczas obchodu',
-    'teren dało się obejść w miejscu, gdzie ogrodzenie wymaga naprawy',
+    'kontrola ogrodzenia wypadła negatywnie albo została opisana w uwadze',
+    'sprawa ogrodzenia wróciła w ankiecie albo w notatce z obiektu',
   ],
   oswietlenie: [
-    'część dojść pozostawała słabo oświetlona po zmroku',
-    'oświetlenie nie obejmowało miejsca, które zmiana obchodzi wieczorem',
-    'po zmroku kilka punktów terenu było słabo widocznych',
+    'kontrola oświetlenia wypadła negatywnie albo została opisana w uwadze',
+    'sprawa oświetlenia wróciła w ankiecie albo w notatce z obiektu',
   ],
   ppoz: [
-    'zabezpieczenie przeciwpożarowe wymagało sprawdzenia, bo zgłoszono brak albo usterkę',
-    'sprzęt przeciwpożarowy albo jego oznakowanie nie były opisane tak, by zmiana mogła je wskazać',
-    'przy kontroli przeciwpożarowej została sprawa niedomknięta',
+    'kontrola zabezpieczenia przeciwpożarowego wypadła negatywnie albo została opisana w uwadze',
+    'sprawa zabezpieczenia przeciwpożarowego wróciła w ankiecie albo w notatce z obiektu',
   ],
   dostep: [
-    'kontrola dostępu nie oddzielała osób uprawnionych od pozostałych wejść',
-    'wejście na teren nie było prowadzone tak, by było wiadomo, kto i po co wchodzi',
-    'przy wejściu brakowało stałej zasady wpuszczania gości i wydawania kluczy',
+    'kontrola dostępu wypadła negatywnie albo została opisana w uwadze',
+    'sprawa kontroli dostępu wróciła w ankiecie albo w notatce z obiektu',
   ],
   obsada: [
-    'obsada nie zapewniała ciągłości służby na zmianach',
-    'na obiekcie nie było widać stałej obsady potrzebnej do utrzymania posterunku',
-    'zmiany nie były obsadzone tak, by nie zostawała luka przy przekazaniu służby',
+    'sprawa obsady wróciła w ankiecie albo w notatce z obiektu',
+    'ciągłość obsady została zakwestionowana w ankiecie albo w notatce',
   ],
 };
 
@@ -208,6 +227,20 @@ function tokeny(s: string): string[] {
 }
 function slowa(s: string): string[] {
   return tokeny(s).filter((w) => w.length > 2);
+}
+function zbiorTrojek(s: string): Set<string> {
+  const w = slowa(s);
+  const set = new Set<string>();
+  for (let i = 0; i + 2 < w.length; i++) set.add(`${w[i]} ${w[i + 1]} ${w[i + 2]}`);
+  return set;
+}
+/** Jaka część ciągów z `a` występuje też w `b`. Ostrzeżenie od 80%. */
+export function udzialPowtorzen(a: string, b: string): number {
+  const A = zbiorTrojek(a), B = zbiorTrojek(b);
+  if (!A.size) return 0;
+  let wsp = 0;
+  for (const x of A) if (B.has(x)) wsp++;
+  return wsp / A.size;
 }
 export function podobienstwo(a: string, b: string): number {
   const trojki = (s: string) => {
@@ -291,10 +324,44 @@ function problemyObiektu(ctx: KontekstGeneratora, idRof: number): ProblemObiektu
     widziane.add(rodzaj);
     out.push({ rodzaj, okres: a.data.slice(0, 7) });
   }
-  if (ctx.rof && ctx.rof.filter((r) => r.idRof === idRof).length === 0 && !widziane.has('obsada')) {
-    out.push({ rodzaj: 'obsada', okres: ctx.okres });
+  const notatki = [ctx.dane, ...ctx.poprzednie].flatMap((d) => {
+    const n = d.notatki?.[String(idRof)];
+    return [n?.notatkaSpotkania, n?.uwagi, d.notatkiGen?.[String(idRof)]?.tekst].filter(Boolean) as string[];
+  });
+  for (const tekst of notatki) {
+    const rodzaj = rodzajZTekstu(tekst);
+    if (!rodzaj || widziane.has(rodzaj)) continue;
+    widziane.add(rodzaj);
+    out.push({ rodzaj, okres: ctx.okres });
   }
   return out;
+}
+
+function liczbaOpisow(ctx: KontekstGeneratora, idRof: number): number {
+  let n = 0;
+  for (const a of ankietyObiektu([ctx.dane, ...ctx.poprzednie], ctx.cfg, idRof)) {
+    if (/^nie$/i.test(a.odpowiedz) || (a.uwagi ?? '').trim()) n++;
+  }
+  for (const d of [ctx.dane, ...ctx.poprzednie]) {
+    const reczna = d.notatki?.[String(idRof)];
+    if (reczna?.notatkaSpotkania?.trim()) n++;
+    if (reczna?.uwagi?.trim()) n++;
+  }
+  return n;
+}
+
+/** Stały obiekt: własny, ze stałym pracownikiem i regularnym grafikiem. Ręczny status ma pierwszeństwo. */
+export function obiektStaly(o: ObiektConfig, rof?: RofRow[]): boolean {
+  if (o.status === 'nie_moj' || o.status === 'nieaktywny' || o.status === 'sporadyczny' || o.status === 'niedziele') return false;
+  if (o.status === 'staly') return true;
+  if (!rof?.length) return o.kontroleMiesieczne === true;
+  const ids = new Set([o.idRof, ...(o.idRofPolaczone ?? [])]);
+  const rows = rof.filter((r) => ids.has(r.idRof));
+  if (!rows.length) return false;
+  const maGlownego = rows.some((r) => r.obGl === 'G');
+  const dni = new Set(rows.map((r) => r.dataHarm).filter(Boolean));
+  const tylkoNiedziele = [...dni].every((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 0);
+  return maGlownego && dni.size >= 8 && !tylkoNiedziele;
 }
 
 function tematyNotatki(problemy: ProblemObiektu[]): string[] {
@@ -337,10 +404,11 @@ function zlozNotatke(idRof: number, okres: string, wersja: number, tematy: strin
     zajmij(zd, lokalne);
   };
   dodaj(OTWARCIE, 1);
-  const prefer = SRODEK.filter((s) => tematy.some((t) => rodzajZTekstu(s) === t));
-  const reszta = SRODEK.filter((s) => !prefer.includes(s));
-  for (let i = 0; i < 3; i++) dodaj(prefer.length ? prefer : reszta, 2 + i);
-  dodaj(reszta, 8);
+  const prefer = tematy.flatMap((t) => PROBLEMOWE[t as RodzajProblemu] ?? []);
+  const reszta = SRODEK;
+  for (let i = 0; i < (prefer.length ? 2 : 3); i++) dodaj(prefer.length ? prefer : reszta, 2 + i);
+  if (prefer.length) dodaj(reszta, 5);
+  if (!prefer.length) dodaj(reszta, 8);
   dodaj(KONIEC, 6);
   let i = 0;
   while (wziete.join(' ').length < CEL_MIN && i < SRODEK.length) {
@@ -363,8 +431,13 @@ export interface NotatkaWidok {
   podobna?: string;
 }
 
+function ostrzezeniePodobienstwa(tekst: string, inne: { nazwa: string; tekst: string }[]): string | undefined {
+  const traf = inne.find((x) => x.tekst && udzialPowtorzen(tekst, x.tekst) >= PROG_OSTRZEZENIA);
+  return traf?.nazwa;
+}
+
 export function notatkiMiesiaca(ctx: KontekstGeneratora): NotatkaWidok[] {
-  const obiekty = ctx.cfg.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj');
+  const obiekty = ctx.cfg.obiekty.filter((o) => obiektStaly(o, ctx.rof));
   const wynik: NotatkaWidok[] = [];
   const zajete = pusteZajete();
   const stare = ctx.poprzednie.slice(0, 3).flatMap((d) => Object.values(d.notatkiGen ?? {}).map((x) => x.tekst ?? '').concat(Object.values(d.notatki).map((n) => n.notatkaSpotkania ?? '')));
@@ -399,9 +472,12 @@ export function notatkiMiesiaca(ctx: KontekstGeneratora): NotatkaWidok[] {
     wynik.push({ idRof: o.idRof, nazwa, tekst, zrodlo: 'propozycja', znakow: tekst.length });
   }
   for (const n of wynik) {
-    if (n.zrodlo !== 'erps') continue;
-    const inna = wynik.find((x) => x.idRof !== n.idRof && podobienstwo(n.tekst, x.tekst) >= PROG_PODOBIENSTWA);
-    if (inna) n.podobna = inna.nazwa;
+    const inne = wynik.filter((x) => x.idRof !== n.idRof).map((x) => ({ nazwa: x.nazwa, tekst: x.tekst }));
+    const poprzednieTego = ctx.poprzednie.slice(0, 3).flatMap((d) => {
+      const t = d.notatkiGen?.[String(n.idRof)]?.tekst || d.notatki?.[String(n.idRof)]?.notatkaSpotkania || '';
+      return t ? [{ nazwa: `poprzedni miesiąc ${d.okres}`, tekst: t }] : [];
+    });
+    n.podobna = ostrzezeniePodobienstwa(n.tekst, [...inne, ...poprzednieTego]);
   }
   return wynik;
 }
@@ -417,14 +493,15 @@ export interface PismoWidok {
   otwarcie: string;
   uzasadnienie: string;
   zakonczenie: string;
+  podobne?: string;
 }
 
 function wybierzObiekty(ctx: KontekstGeneratora): number[] {
   if (ctx.dane.pisma?.idRof?.length === 3) return ctx.dane.pisma.idRof;
   const ostatnie = new Set(ctx.poprzednie.slice(0, 3).flatMap((d) => d.pisma?.idRof ?? []));
-  const kand = ctx.cfg.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj').map((o) => {
+  const kand = ctx.cfg.obiekty.filter((o) => obiektStaly(o, ctx.rof)).map((o) => {
     const prob = problemyObiektu(ctx, o.idRof);
-    return { id: o.idRof, pkt: prob.length * 10 + (ostatnie.has(o.idRof) ? -50 : 0), nazwa: o.nazwaNotion ?? String(o.idRof) };
+    return { id: o.idRof, pkt: liczbaOpisow(ctx, o.idRof) * 10 + prob.length + (ostatnie.has(o.idRof) ? -100 : 0), nazwa: o.nazwaNotion ?? String(o.idRof) };
   }).sort((a, b) => b.pkt - a.pkt || a.nazwa.localeCompare(b.nazwa, 'pl'));
   const wybrane: number[] = [];
   for (const k of kand) {
@@ -478,6 +555,11 @@ export function pismaMiesiaca(ctx: KontekstGeneratora): PismoWidok[] {
       otwarcie: zlozone.otwarcie, uzasadnienie: zlozone.uzasadnienie, zakonczenie: zlozone.zakonczenie,
     });
   });
+  for (const p of out) {
+    const inne = out.filter((x) => x.idRof !== p.idRof).map((x) => ({ nazwa: x.nazwa, tekst: x.tekst }));
+    const stare = ctx.poprzednie.slice(0, 3).flatMap((d) => Object.entries(d.pisma?.teksty ?? {}).map(([id, tekst]) => ({ nazwa: `pismo ${d.okres} ${id}`, tekst })));
+    p.podobne = ostrzezeniePodobienstwa(p.tekst, [...inne, ...stare]);
+  }
   return out;
 }
 

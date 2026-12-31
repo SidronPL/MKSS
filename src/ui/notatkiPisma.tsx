@@ -42,7 +42,7 @@ export function NotatkiSpotkan({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontro
               <p>{n.tekst}</p>
               <p class="drobny">{n.znakow} znaków</p>
               {n.zrodlo !== 'propozycja' && n.znakow < MIN_ZNAKOW && <p class="zolty">Notatka ma mniej niż 350 znaków.</p>}
-              {n.podobna && <p class="zolty">Notatka z ERPS jest bardzo podobna do notatki obiektu {n.podobna}.</p>}
+              {n.podobna && <p class="zolty">Około 80% treści powtarza się względem: {n.podobna}. To tylko ostrzeżenie.</p>}
               <div class="rzad">
                 <button onClick={() => kopiuj(n.tekst, ctx)}>Kopiuj</button>
                 {n.zrodlo !== 'erps' && <button onClick={async () => {
@@ -84,7 +84,8 @@ export function PismaNorma({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; 
           <div>
             <b>{p.nazwa}</b>
             <p>{p.tekst}</p>
-            {p.doUzupelnienia && <p class="zolty">Do uzupełnienia: brak konkretnej obserwacji z ankiety albo kontroli.</p>}
+            {p.doUzupelnienia && <p class="zolty">Do uzupełnienia: brak konkretnej obserwacji z ankiety albo notatki.</p>}
+            {p.podobne && <p class="zolty">Około 80% treści powtarza się względem: {p.podobne}. To tylko ostrzeżenie.</p>}
             <div class="drobny">{p.wyslane ? `wysłane ${dm(p.wyslane)}` : 'niewysłane'}</div>
             <label>Obiekt
               <select value={p.idRof} onChange={(e) => {

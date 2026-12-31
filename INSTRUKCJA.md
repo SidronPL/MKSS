@@ -29,7 +29,8 @@ Aplikacja działa w Safari na iPhonie jako aplikacja z ekranu głównego (PWA). 
 | Na bieżąco | Oznacz ręcznie: alkomat, druga zmiana, konwoje i to, czego nie ma w ERPS | Kontrole → Normy / Obiekty |
 | Do 15. dnia i do końca miesiąca | Odhacz obiekty, na których wypłaty są już w ROF | Wypłaty |
 | Na obiekcie | Notatka ze spotkania (Kopiuj → wklej do ERPS), sprawy do załatwienia | Obiekty → Notatki / 📌 Sprawy |
-| W miesiącu | Notatki ze spotkań: propozycja albo notatka z ERPS, Kopiuj / Inna wersja / Edytuj | Kontrole → Notatki |
+| W miesiącu | Notatki ze spotkań tylko dla stałych obiektów. Konkretny problem tylko z ankiety albo ręcznej notatki. Kopiuj / Inna wersja / Edytuj | Kontrole → Notatki |
+| Na obiekcie | Przełącznik stały / sporadyczny. Sporadyczny nie dostaje notatek ani pism | Karta obiektu |
 | Do 20. dnia | 3 pisma o zabezpieczenia i kopia do szefa | Kontrole → Normy |
 | Codziennie | Plan tras: gdzie jechać dziś i w kolejne dni do końca miesiąca | Kontrole → Gdzie jechać |
 | W niedzielę / poniedziałek | Plan tygodnia → „Do kalendarza (Skrót)” | Kontrole → Plan tygodnia |

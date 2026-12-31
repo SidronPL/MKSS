@@ -77,6 +77,11 @@ export function PanelObiektu({ ctx, m, sp, idRof, okresy }: { ctx: Ctx; m: Miesi
           <button class="przycisk maly" onClick={() => setForm('edycja')}>✏️ Edytuj obiekt</button>
           {cfg.notionUrl && <a class="przycisk maly" href={cfg.notionUrl} target="_blank" rel="noopener">Notion</a>}
         </div>
+        <div class="rzad">
+          <button class={cfg.status === 'staly' || (!cfg.status && cfg.kontroleMiesieczne) ? 'glowny' : ''} onClick={async () => { await stan.zapiszObiekt(idRof, karta, { ...cfg, status: 'staly' }); ctx.setKomunikat('Obiekt stały.'); odswiez(); }}>Stały</button>
+          <button class={cfg.status === 'sporadyczny' || cfg.status === 'niedziele' ? 'glowny' : ''} onClick={async () => { await stan.zapiszObiekt(idRof, karta, { ...cfg, status: 'sporadyczny' }); ctx.setKomunikat('Obiekt sporadyczny - bez notatek i pism.'); odswiez(); }}>Sporadyczny</button>
+        </div>
+        <p class="drobny">Stały obiekt ma stałego pracownika i regularny grafik. Sporadyczny, także niedzielny, nie dostaje notatek ani pism.</p>
         <AkcjeObiektu ctx={ctx} cfg={cfg} poUsunieciu={zamknij} />
         {cfg.status === 'nieaktywny' && <p class="zolty">Obiekt nieaktywny – nie liczy się do kontroli ani rankingu.</p>}
       </div>
