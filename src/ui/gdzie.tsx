@@ -5,6 +5,7 @@ import * as stan from '../store/stan';
 import type { MiesiacKontroli } from '../store/stan';
 import { statystykaMiesiaca } from '../core/statystyki';
 import { NORMA, POZYCJE, type NormaId, type ObiektKontroli } from '../core/kontrole';
+import { planTras, tekstPlanuTras } from '../core/planTras';
 import { OPIS_PRIORYTETU, maPowod, poDrodze, rekomendacje, wgTras, type Rekomendacja } from '../core/rekomendacje';
 import {
   DNI_NA_CWIARTKE, TYP_NIEOBECNOSCI, czyWeekend, dniMiesiaca, fmtUlamek, najblizszyDzienPracy, nieobecnoscDnia, swieto, tempo,
@@ -51,13 +52,73 @@ function KartaTempa({ m }: { m: MiesiacKontroli }) {
   );
 }
 
+function PlanTrasKarty({ m, plan, pomin, komunikat, otworzPanel }: { m: MiesiacKontroli; plan: ReturnType<typeof planTras>; pomin: (z: { dni?: string[]; obiekty?: number[] }) => Promise<void>; komunikat: (t: string) => void; otworzPanel: (id: number) => void }) {
+  const pominieteDni = m.dane.planPominiecia?.dni ?? [];
+  const pominieteOb = m.dane.planPominiecia?.obiekty ?? [];
+  const kopiuj = async (data?: string) => {
+    const tekst = tekstPlanuTras(plan, data);
+    try { await navigator.clipboard.writeText(tekst); komunikat('Skopiowano plan.'); }
+    catch { komunikat('Nie udało się skopiować.'); }
+  };
+  return (
+    <>
+      <div class="karta">
+        <h3>Plan tras</h3>
+        <div class="kafle">
+          <div class={plan.obiektyWTyle ? 'zolty' : ''}><b>{plan.obiektyWTyle}</b><span>obiektów w tyle</span></div>
+          <div><b>{plan.wizytZostalo}</b><span>wizyt zostało</span></div>
+          <div><b>{fmtUlamek(plan.srednioDziennie)}</b><span>średnio dziennie</span></div>
+        </div>
+        <p class="drobny">Wizyty jak w pokryciu: ta sama doba i przerwa do ok. 4 h to jedna wizyta. Plan od {dm(plan.od)} do końca miesiąca, tylko dni robocze bez Twoich nieobecności. Bez map - kolejność z pola trasy.</p>
+        <div class="rzad">
+          <button class="przycisk maly" onClick={() => kopiuj(plan.dni[0]?.data)}>Kopiuj plan dnia</button>
+          <button class="przycisk maly" onClick={() => kopiuj()}>Kopiuj cały plan</button>
+        </div>
+        {(pominieteDni.length > 0 || pominieteOb.length > 0) && (
+          <p class="drobny">Pominięte: {pominieteDni.map(dm).join(', ')}{pominieteDni.length && pominieteOb.length ? ' · ' : ''}{pominieteOb.length ? `${pominieteOb.length} obiektów` : ''} <button class="przycisk maly" onClick={() => pomin({ dni: [], obiekty: [] })}>Przywróć</button></p>
+        )}
+      </div>
+      {plan.dni.map((d) => (
+        <div class="karta">
+          <div class="rzad miedzy" style={{ margin: 0 }}>
+            <h3>{d.dzien} {dm(d.data)}</h3>
+            <span class="etykieta">ok. {d.wizyt} wiz.</span>
+          </div>
+          {d.trasy.map((t) => (
+            <div>
+              <p class="drobny"><b>{t.trasa === 'Osobno' ? 'Osobno' : t.trasa}</b></p>
+              {t.obiekty.map((o) => (
+                <div class="wpis">
+                  <div class="klik" onClick={() => otworzPanel(o.idRof)}>
+                    <div><b>{o.nazwa}</b></div>
+                    <div class="drobny">{o.powod}</div>
+                  </div>
+                  <button class="przycisk maly" style={{ marginTop: 0 }} onClick={() => pomin({ obiekty: [...pominieteOb, o.idRof] })}>Pomiń</button>
+                </div>
+              ))}
+            </div>
+          ))}
+          <button class="przycisk maly" onClick={() => pomin({ dni: [...pominieteDni, d.data] })}>Pomiń dzień</button>
+        </div>
+      ))}
+      {!plan.dni.length && <div class="karta ok">Brak dni do zaplanowania albo wszystkie obiekty mają komplet wizyt.</div>}
+    </>
+  );
+}
+
 // ======================= GDZIE JECHAĆ =======================
 
 export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel, odswiez, komunikat }: { m: MiesiacKontroli; sprawy: Sprawa[]; mag: Magazyn; otworzNieobecnosci: () => void; otworzPanel: (idRof: number) => void; odswiez: () => void; komunikat: (t: string) => void }) {
   const [tryb, setTryb] = useState<'ranking' | 'trasy'>('ranking');
   const [wszystkie, setWszystkie] = useState(false);
   const dzis = dzisiaj();
-  if (!m.wynik.obiekty.length) return <div class="karta">Brak obiektów z arkuszem miesięcznym. Zaimportuj konfiguracja_start.json.</div>;
+  const plan = planTras(m.wynik, m.config, m.dane, m.nieobecnosci, dzis);
+  const pomin = async (zmiana: { dni?: string[]; obiekty?: number[] }) => {
+    const obecne = m.dane.planPominiecia ?? {};
+    await stan.zapiszKontrole({ ...m.dane, planPominiecia: { dni: zmiana.dni ?? obecne.dni, obiekty: zmiana.obiekty ?? obecne.obiekty } });
+    odswiez();
+  };
+  if (!m.wynik.obiekty.length && !m.wynik.pokrycie.length) return <div class="karta">Brak obiektów z arkuszem miesięcznym. Zaimportuj konfiguracja_start.json.</div>;
 
   const stat = statystykaMiesiaca(m.dane, m.config, { wynik: m.wynik });
   const lista = rekomendacje({ wynik: m.wynik, stat, cfg: m.config, sprawy, magazyn: mag, dzis });
@@ -70,6 +131,7 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel, o
 
   return (
     <>
+      <PlanTrasKarty m={m} plan={plan} pomin={pomin} komunikat={komunikat} otworzPanel={otworzPanel} />
       <OknoBrakow m={m} sprawy={sprawy} mag={mag} otworzPanel={otworzPanel} odswiez={odswiez} komunikat={komunikat} />
       {dzisWolne && (
         <div class="karta ostrzezenie">
@@ -107,7 +169,7 @@ export function GdzieJechac({ m, sprawy, mag, otworzNieobecnosci, otworzPanel, o
         </div>
       ))}
 
-      {!zPowodem.length && <div class="karta ok">Wszystkie obiekty odwiedzone, checklisty i sprawy domknięte. Kolejność wg liczby wizyt i czasu od ostatniej.</div>}
+      {m.wynik.obiekty.length > 0 && !zPowodem.length && <div class="karta ok">Wszystkie obiekty odwiedzone, checklisty i sprawy domknięte. Kolejność wg liczby wizyt i czasu od ostatniej.</div>}
 
       <KartaTempa m={m} />
       <div class="karta">

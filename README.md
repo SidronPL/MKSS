@@ -53,6 +53,7 @@ PROBKI=/sciezka/probki KONFIG=/sciezka/konfiguracja_start.json npm test   # + te
 - **Przeniesienie z Notion:** plik `migracja_notion_kontrole.json` (format `rejon-war8-migracja`) – import scala bez nadpisywania, ponowny import niczego nie dubluje.
 - **Eksport:** `Kontrole_<Miesiąc>_<rok>.xlsx` – licznik z formułami, status warunku weekendu, ROF, konwoje, pokrycie, min. godzin, wszystkie kontrole, arkusze obiektów z notatkami, czas z ERPS.
 - **Plan tygodnia:** propozycja tras z brakami + rozłożenie brakujących norm, w tym jedna z czterech kontroli na weekend, gdy warunek weekendu nie jest spełniony; kopiuj / udostępnij (wysyłka zawsze ręczna).
+- **Plan tras w „Gdzie jechać”:** od dziś do końca miesiąca, na podstawie pokrycia (domyślnie 4 wizyty). Zaległość = cel × upływ miesiąca − wykonane wizyty. Priorytet: zaległość, potem dni od ostatniej wizyty, potem łączny brak. Minimalny odstęp ok. dni w miesiącu ÷ cel, luzowany pod koniec miesiąca. Jeśli z trasy coś jest potrzebne, plan proponuje całą grupę tej trasy, w stałej kolejności `kolejnoscTrasy`, gdy jest w konfiguracji. Dni wolne, święta i nieobecności są pomijane. `minGodzin` dokłada brakujące godziny w blokach ok. 2 h. Można pominąć dzień albo obiekt; pominięcia są lokalne i opcjonalne. Plan liczy się od nowa po imporcie ERPS i ręcznych wpisach. Bez map i bez połączeń z siecią.
 - **Zestawienie tekstowe:** do wklejenia (mail, Grok Bot). Aplikacja nie zapisuje nic w Notion i niczego nie wysyła.
 - **Czas:** wejście–wyjście z ERPS per dzień (bez dojazdów – to nie jest rozliczenie czasu pracy).
 
