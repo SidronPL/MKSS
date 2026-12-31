@@ -376,6 +376,13 @@ async function importujErps(buf: ArrayBuffer, nazwa: string, hash: string): Prom
       const k = `${t.obiekt}|${t.data}|${t.od}|${t.pytanie}`;
       if (!znaneT.has(k)) { znaneT.add(k); d.trzezwosc.push(t); }
     }
+    const ank = d.ankiety ?? [];
+    const znaneA = new Set(ank.map((t) => `${t.obiekt}|${t.data}|${t.od}|${t.pytanie}|${t.uwagi ?? ''}`));
+    for (const t of (p.ankiety ?? []).filter((x) => x.data.startsWith(okres))) {
+      const k = `${t.obiekt}|${t.data}|${t.od}|${t.pytanie}|${t.uwagi ?? ''}`;
+      if (!znaneA.has(k)) { znaneA.add(k); ank.push(t); }
+    }
+    d.ankiety = ank;
     d.importy.push({ plik: nazwa, hash, zaimportowano: new Date().toISOString(), wierszy: wiersze.length });
     await zapiszKontrole(d);
   }
@@ -424,9 +431,18 @@ export async function przeliczKontroleMiesiaca(okres: string): Promise<MiesiacKo
   const celeOb = celeObiektow(ob.absencja);
   const konwoje = await wczytajKonwoje();
   const dzis = `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, '0')}-${String(new Date().getDate()).padStart(2, '0')}`;
+  const poprzednie: DaneKontroli[] = [];
+  let ok = okres;
+  for (let i = 0; i < 3; i++) {
+    ok = okresPoprzedni(ok);
+    const p = await db.wczytaj<DaneKontroli>(`kontrole:${ok}`);
+    if (p) poprzednie.push({ ...pusteDane(ok), ...p });
+  }
+  const rofImp = await db.wczytaj<ImportRof>(`rof:${okres}`);
+  const karty = await wczytajNotionObiekty();
   return {
     okres, dane, config, poprzedni, nieobecnosci, obecnosc: ob, cele, celeObiektow: celeOb, konwoje,
-    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, { ...(cele.korekta ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}), odpuszczeniaNaObiekt: celeOb.naObiekt, konwoje, dzis }),
+    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, { ...(cele.korekta ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}), odpuszczeniaNaObiekt: celeOb.naObiekt, konwoje, dzis, poprzednie, rofWiersze: rofImp?.rows, karty }),
   };
 }
 

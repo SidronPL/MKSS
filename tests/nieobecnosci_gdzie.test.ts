@@ -33,15 +33,15 @@ describe('Dni robocze i współczynnik', () => {
 
 describe('Cele norm i obiektów po odliczeniu', () => {
   const cfg = DEFAULT_CONFIG as Config;
-  it('bez nieobecności = baza 10', () => {
+  it('bez nieobecności = baza 11', () => {
     const c = celeMiesiaca(cfg, 1, 'dol');
-    expect([c.bazaSuma, c.celSuma, c.korekta, c.redukcja]).toEqual([10, 10, false, 0]);
+    expect([c.bazaSuma, c.celSuma, c.korekta, c.redukcja]).toEqual([11, 11, false, 0]);
   });
   it('8 dni (1 × 5 pełnych): odpada tylko 1 – z puli popołudniówek / nocek', () => {
     const o8 = obecnosc([urlop('2026-12-07', '2026-12-16')], '2026-12'); // 7–11, 14–16 = 8 dni
     expect([o8.absencja, o8.cwiartki, o8.wsp]).toEqual([8, 1, 0.75]);
     const d = celeMiesiaca(cfg, o8.wsp, 'dol');
-    expect([d.celSuma, d.redukcja, d.doWyboru]).toEqual([9, 1, 1]);
+    expect([d.celSuma, d.redukcja, d.doWyboru]).toEqual([10, 1, 1]);
     expect(d.grupy.find((g) => g.id === 'wieczor')).toMatchObject({ baza: 5, limit: 1 });
     expect(d.grupy.filter((g) => g.id !== 'wieczor').every((g) => g.limit === 0)).toBe(true); // rotacja 2 × 1/4 = 0,5 → 0
   });
@@ -59,7 +59,7 @@ describe('Cele norm i obiektów po odliczeniu', () => {
     expect([c.wybrano, c.doWyboru]).toEqual([1, 0]);
     expect(celeMiesiaca(cfg, 0.75, 'dol', ['drugaZmiana']).normy.find((n) => n.id === 'drugaZmiana')?.cel).toBe(0); // stary zapis
     const w = przelicz(pusteDane('2026-12'), cfg, undefined, undefined, { cele: Object.fromEntries(c.normy.map((n) => [n.id, n.cel])), celSuma: c.celSuma });
-    expect(w.podsumowanie.normyCel).toBe(9);
+    expect(w.podsumowanie.normyCel).toBe(10);
     expect(w.normy.find((n) => n.norma.id === 'popoWlasna')).toMatchObject({ cel: 0, celBazowy: 1, brakuje: 0 });
   });
   it('obiekty: na każdym obiekcie 1 kontrola za 5 dni, na korzyść (9–10 dni = 2)', () => {

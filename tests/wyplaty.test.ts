@@ -31,7 +31,7 @@ describe('wypłaty ROF', () => {
 
   it('po terminie tylko gdy coś zostało; suma norm nadal 10', () => {
     const r = przelicz(dane('2026-11'), cfg, undefined, undefined, { dzis: '2026-11-16' });
-    expect(r.podsumowanie.normyCel).toBe(10);
+    expect(r.podsumowanie.normyCel).toBe(11);
     expect(r.rof.find((x) => x.id === 'do15')).toMatchObject({ zrobione: false, poTerminie: true, zrobioneIle: 0, razem: 2 });
     const pelne = oznaczWyplate(dane('2026-11'), 'do15', 'wszystkie', '2026-11-14', cfg);
     const z = przelicz(pelne, cfg, undefined, undefined, { dzis: '2026-11-16' });
@@ -70,7 +70,7 @@ describe('wypłaty ROF', () => {
     const r = przelicz(stare as ReturnType<typeof pusteDane>, cfg, undefined, undefined, { dzis: '2026-11-10' });
     expect(r.rof).toHaveLength(2);
     expect(r.wyplaty.obiekty).toHaveLength(2);
-    expect(r.podsumowanie.normyCel).toBe(10);
+    expect(r.podsumowanie.normyCel).toBe(11);
   });
 
   it('dziś lokalnie nie bierze daty UTC', () => {

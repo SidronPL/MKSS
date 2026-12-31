@@ -20,8 +20,9 @@ import { mozliweDuble } from '../core/powiazania';
 import { TYP_NIEOBECNOSCI, nieobecnoscDnia } from '../core/nieobecnosci';
 import { RODZAJ_LOG, STATUS_LOG, STATUS_MUNDUR, czyOtwartaLog, czyOtwartyMundur, pozycjeObiektu, pustyMagazyn, type Magazyn as MagazynDane } from '../core/magazyn';
 import { NAZWA_KALENDARZA, NAZWA_SKROTU, daneSkrotu, nazwaPlikuIcs, plikIcs, urlSkrotu, wydarzeniaPlanu } from '../core/kalendarz';
+import { NotatkiSpotkan, PismaNorma } from './notatkiPisma';
 
-type Widok = 'gdzie' | 'nieobecnosci' | 'normy' | 'obiekty' | 'sprawy' | 'wyjasnij' | 'plan' | 'czas' | 'statystyki' | 'historia';
+type Widok = 'gdzie' | 'nieobecnosci' | 'normy' | 'notatki' | 'obiekty' | 'sprawy' | 'wyjasnij' | 'plan' | 'czas' | 'statystyki' | 'historia';
 
 function dzisiaj(): string {
   const d = new Date();
@@ -113,7 +114,7 @@ export function Kontrole(ctx: Ctx) {
         </p>
       </div>
       <div class="filtry">
-        {([['gdzie', '🧭 Gdzie jechać'], ['normy', 'Normy'], ['obiekty', 'Obiekty'], ['sprawy', `Sprawy${otwarteSprawy ? ` (${otwarteSprawy})` : ''}`], ['wyjasnij', `Do wyjaśnienia${doWyjasnienia ? ` (${doWyjasnienia})` : ''}`], ['plan', 'Plan tygodnia'], ['nieobecnosci', `🏖 Nieobecności${m.obecnosc.wolne ? ` (${m.obecnosc.wolne})` : ''}`], ['czas', 'Czas'], ['statystyki', 'Statystyki'], ['historia', 'Historia']] as [Widok, string][]).map(([id, e]) => (
+        {([['gdzie', '🧭 Gdzie jechać'], ['normy', 'Normy'], ['notatki', 'Notatki'], ['obiekty', 'Obiekty'], ['sprawy', `Sprawy${otwarteSprawy ? ` (${otwarteSprawy})` : ''}`], ['wyjasnij', `Do wyjaśnienia${doWyjasnienia ? ` (${doWyjasnienia})` : ''}`], ['plan', 'Plan tygodnia'], ['nieobecnosci', `🏖 Nieobecności${m.obecnosc.wolne ? ` (${m.obecnosc.wolne})` : ''}`], ['czas', 'Czas'], ['statystyki', 'Statystyki'], ['historia', 'Historia']] as [Widok, string][]).map(([id, e]) => (
           <button class={`chip ${widok === id && ctx.panel === undefined ? 'aktywny' : ''}`} onClick={() => { if (ctx.panel !== undefined) ctx.ustawPanel(undefined); setWidok(id); }}>{e}</button>
         ))}
       </div>
@@ -122,6 +123,7 @@ export function Kontrole(ctx: Ctx) {
       {widok === 'gdzie' && <GdzieJechac m={m} sprawy={sprawy} mag={mag} otworzNieobecnosci={() => setWidok('nieobecnosci')} otworzPanel={ctx.ustawPanel} odswiez={sp.odswiez} komunikat={ctx.setKomunikat} />}
       {widok === 'nieobecnosci' && <Nieobecnosci ctx={ctx} m={m} odswiez={odswiez} />}
       {widok === 'normy' && <Normy ctx={ctx} m={m} odswiez={odswiez} otworzNieobecnosci={() => setWidok('nieobecnosci')} />}
+      {widok === 'notatki' && <NotatkiSpotkan ctx={ctx} m={m} odswiez={odswiez} />}
       {widok === 'obiekty' && <Obiekty ctx={ctx} m={m} odswiez={odswiez} sp={sp} />}
       {widok === 'sprawy' && <Sprawy ctx={ctx} cfg={m.config} sp={sp} />}
       {widok === 'wyjasnij' && <Wyjasnij ctx={ctx} m={m} odswiez={odswiez} />}
@@ -178,8 +180,8 @@ function Normy({ ctx, m, odswiez, otworzNieobecnosci }: { ctx: Ctx; m: MiesiacKo
           </select>
         </label>
       </div>
-      {m.wynik.normy.map((n: StanNormy, i) => (<>
-        {n.celBazowy === 0 && (i === 0 || m.wynik.normy[i - 1].celBazowy > 0) && <h3 class="sekcja">Pozostałe wpisy rejestru (poza normą)</h3>}
+      {m.wynik.normy.filter((n) => n.norma.id !== 'pisma').map((n: StanNormy, i, arr) => (<>
+        {n.celBazowy === 0 && (i === 0 || arr[i - 1].celBazowy > 0) && <h3 class="sekcja">Pozostałe wpisy rejestru (poza normą)</h3>}
         <div class="karta klik" onClick={() => setOtwarta(otwarta === n.norma.id ? '' : n.norma.id)}>
           <div class="norma">
             <div>
@@ -214,6 +216,7 @@ function Normy({ ctx, m, odswiez, otworzNieobecnosci }: { ctx: Ctx; m: MiesiacKo
           )}
         </div>
       </>))}
+      <PismaNorma ctx={ctx} m={m} odswiez={odswiez} />
       <DodatkiNorm ctx={ctx} m={m} odswiez={odswiez} />
       <div class="rzad">
         <button onClick={() => kopiuj(tekstLicznika(m.wynik), ctx)}>Kopiuj licznik</button>

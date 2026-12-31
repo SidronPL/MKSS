@@ -111,12 +111,12 @@ describe('licznik norm', () => {
   it('cel normy z konfiguracji', () => {
     const r = przelicz(dane([]), { ...cfg, normy: { rotacja: 3 } });
     expect(r.normy.find((x) => x.norma.id === 'rotacja')!.cel).toBe(3);
-    expect(r.podsumowanie.normyCel).toBe(11);
+    expect(r.podsumowanie.normyCel).toBe(12);
   });
   it('wpisy poza normą (obecność) rejestrowane, nie wchodzą do licznika; popołudniówka u drugiego kierownika to norma', () => {
     const c2 = { ...cfg, aliasyErps: { 'xyz ul. fabryczna 3': { kat: 'drugi' as const, idRof: 90 } } };
     const r = przelicz(dane([w('XYZ ul. Fabryczna 3', 'Kontrola popołudniowa', '2026-11-30', '20:37', '21:10')], { reczne: [{ id: 'o', norma: 'obecnosc', data: '2026-11-04', uwagi: '', utworzono: '' }] }), c2);
-    expect(r.podsumowanie.normyCel).toBe(10);
+    expect(r.podsumowanie.normyCel).toBe(11);
     expect(r.normy.find((x) => x.norma.id === 'obecnosc')!.pozycje).toHaveLength(1);
     expect(r.normy.find((x) => x.norma.id === 'popoDrugi')!.cel).toBe(1);
     expect(r.normy.find((x) => x.norma.id === 'popoDrugi')!.wykonano).toBe(1);
@@ -126,7 +126,7 @@ describe('licznik norm', () => {
     expect(celNormy({ ...cfg, normy: { popoDrugi: 0 } }, 'popoDrugi')).toBe(1);
     expect(celNormy({ ...cfg, normy: { popoDrugi: 0 }, normyWersja: 2 }, 'popoDrugi')).toBe(0);
     expect(celNormy({ ...cfg, normy: { popoDrugi: 2 } }, 'popoDrugi')).toBe(2);
-    expect(przelicz(dane([]), cfg).podsumowanie.normyCel).toBe(10);
+    expect(przelicz(dane([]), cfg).podsumowanie.normyCel).toBe(11);
   });
   it('doba 7:00–7:00 na przełomie miesiąca: 1. dzień przed 7:00 należy do poprzedniego miesiąca', () => {
     const nast = { ...pusteDane('2026-12'), wiersze: [w('ALFA LOGISTYKA TESTOWA 5 WARSZAWA', 'Kontrola nocna', '2026-12-01', '02:00', '02:30')] };
@@ -299,7 +299,7 @@ describe('nocka – doba 7:00 i ciągłość rundy', () => {
 describe('ROF, konwoje, pokrycie i min. godzin', () => {
   it('ROF ma termin i oznaczenie po terminie; nie wchodzi do licznika norm', () => {
     const r = przelicz(dane([]), cfg, undefined, undefined, { dzis: '2026-11-16' });
-    expect(r.podsumowanie.normyCel).toBe(10);
+    expect(r.podsumowanie.normyCel).toBe(11);
     expect(r.rof.find((x) => x.id === 'do15')).toMatchObject({ termin: '2026-11-15', zrobione: false, poTerminie: true });
     expect(r.rof.find((x) => x.id === 'koniec')).toMatchObject({ termin: '2026-11-30', poTerminie: false });
     const z = przelicz(dane([], { rof: { do15: { data: '2026-11-14', utworzono: '' } } }), cfg, undefined, undefined, { dzis: '2026-11-16' });
@@ -350,9 +350,9 @@ describe('warunek weekendu dla czterech norm', () => {
   const alfa = 'ALFA LOGISTYKA TESTOWA 5 WARSZAWA';
   const omega = 'XYZ ul. Fabryczna 3';
 
-  it('suma celów zostaje 10 – warunek nie jest osobną normą', () => {
+  it('suma celów zostaje 11 – warunek nie jest osobną normą', () => {
     const r = przelicz(dane([]), cfg);
-    expect(r.podsumowanie.normyCel).toBe(10);
+    expect(r.podsumowanie.normyCel).toBe(11);
     expect(r.warunekWeekendu.spelniony).toBe(false);
     expect(r.warunekWeekendu.tekst).toBe('Weekend: brakuje - jedna z czterech musi być w weekend lub święto');
   });
@@ -368,7 +368,7 @@ describe('warunek weekendu dla czterech norm', () => {
       const r = przelicz(dane([w(obiekt, typ, '2026-11-21', od, doG)]), c);
       expect(r.warunekWeekendu.spelniony).toBe(true);
       expect(r.warunekWeekendu.data).toBe('2026-11-21');
-      expect(r.podsumowanie.normyCel).toBe(10);
+      expect(r.podsumowanie.normyCel).toBe(11);
       expect(tekstLicznika(r)).toContain('Weekend: spełniony');
     }
   });
@@ -397,7 +397,7 @@ describe('warunek weekendu dla czterech norm', () => {
   it('święto w dzień roboczy spełnia warunek', () => {
     const r = przelicz({ ...pusteDane('2026-12'), wiersze: [w(alfa, 'Kontrola popołudniowa', '2026-12-25', '10:00', '10:20')] }, cfg);
     expect(r.warunekWeekendu).toMatchObject({ spelniony: true, data: '2026-12-25' });
-    expect(r.podsumowanie.normyCel).toBe(10);
+    expect(r.podsumowanie.normyCel).toBe(11);
   });
 
   it('wybór planu weekendu nie zmienia spełnienia warunku', () => {

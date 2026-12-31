@@ -2,13 +2,14 @@
 // plan tygodnia i czas na obiektach. Źródła: raport ERPS (automatycznie) + oznaczenia ręczne w aplikacji.
 // Zasada: żadnego zgadywania. Wpis, którego nie da się jednoznacznie zakwalifikować, trafia do decyzji, nie do licznika.
 import type { AliasErps, Config, KategoriaObiektu, ObiektConfig, Poziom } from './types';
-import { naMinuty, type ErpsTrzezwosc, type ErpsWiersz } from './erps';
+import { naMinuty, type ErpsAnkieta, type ErpsTrzezwosc, type ErpsWiersz } from './erps';
 import { bezOgonkow, klucz } from './text';
 import { DK } from './etykiety';
+import { notatkiMiesiaca, pismaMiesiaca, terminKopii } from './generator';
 
 // ======================= słowniki =======================
 
-export type NormaId = 'rotacja' | 'obserwacja' | 'prowokacja' | 'popoWlasna' | 'nocWlasna' | 'nocDrugi' | 'drugaZmiana' | 'popoDrugi' | 'obecnosc' | 'inna';
+export type NormaId = 'rotacja' | 'obserwacja' | 'prowokacja' | 'popoWlasna' | 'nocWlasna' | 'nocDrugi' | 'drugaZmiana' | 'popoDrugi' | 'pisma' | 'obecnosc' | 'inna';
 
 export interface DefinicjaNormy {
   id: NormaId;
@@ -29,6 +30,7 @@ export const NORMY: DefinicjaNormy[] = [
   { id: 'nocDrugi', get nazwa() { return `Noc u ${DK()}`; }, cel: 1, get opis() { return `Noc na obiektach: ${DK()}`; }, jednostka: 'dzien', get notion() { return `Noc na obiektach ${DK()}`; } },
   { id: 'drugaZmiana', nazwa: 'Druga zmiana', cel: 1, opis: 'Brak typu w ERPS – oznaczenie ręczne', jednostka: 'dzien', notion: 'Druga zmiana' },
   { id: 'popoDrugi', get nazwa() { return `Popołudniówka u ${DK()}`; }, cel: 1, get opis() { return `Tylko typ „Kontrola popołudniowa”; dni robocze 17:00–21:59, dni wolne o każdej godzinie; obiekty: ${DK()}`; }, jednostka: 'dzien', get notion() { return `Popołudniówka - obiekty ${DK()}`; } },
+  { id: 'pisma', nazwa: 'Pisma o zabezpieczenia', cel: 3, opis: '3 pisma w miesiącu, kopia do szefa do 20. dnia', jednostka: 'obiektDzien', notion: 'Pismo o zabezpieczenia' },
   { id: 'obecnosc', nazwa: 'Obecność na obiekcie', cel: 0, opis: 'Rejestr obecności (bez normy)', jednostka: 'dzien', notion: 'Obecność', pozaNorma: true },
   { id: 'inna', nazwa: 'Inna czynność', cel: 0, opis: 'Wpis do rejestru, bez normy', jednostka: 'obiektDzien', notion: 'Inne', pozaNorma: true },
 ];
@@ -113,6 +115,7 @@ export interface DaneKontroli {
   importy: ImportErps[];
   wiersze: ErpsWiersz[]; // scalone ze wszystkich importów, bez duplikatów
   trzezwosc: ErpsTrzezwosc[];
+  ankiety?: ErpsAnkieta[];
   reczne: WpisReczny[];
   znaczniki: Record<string, ZnacznikMies>; // `${idRof}:${pozycja}`
   decyzje: Record<string, DecyzjaKontroli>;
@@ -127,6 +130,9 @@ export interface DaneKontroli {
   wyplaty?: WyplatyMiesiaca;
   /** Pominięcia planu tras. Pola opcjonalne. */
   planPominiecia?: { dni?: string[]; obiekty?: number[] };
+  /** Lokalne wersje i edycje notatek oraz pism. Pola opcjonalne. */
+  notatkiGen?: Record<string, { wersja?: number; tekst?: string }>;
+  pisma?: { idRof: number[]; wyslane?: Record<string, string>; kopiaSzefa?: string; wersje?: Record<string, number>; teksty?: Record<string, string> };
 }
 
 export type TuraWyplat = 'do15' | 'koniec';
@@ -311,6 +317,9 @@ export interface WynikKontroli {
   minGodzin: StanMinGodzin[];
   warunekWeekendu: WarunekWeekendu;
   wyplaty: StanWyplat;
+  notatkiSpotkan: import('./generator').NotatkaWidok[];
+  pisma: import('./generator').PismoWidok[];
+  kopiaSzefa: { termin: string; data?: string; poTerminie: boolean };
 }
 
 export interface WarunekWeekendu {
@@ -449,6 +458,9 @@ export interface OpcjePrzeliczenia {
   odpuszczeniaNaObiekt?: number; // urlop / L4: ile kontroli obiektu można odpuścić na każdym obiekcie
   konwoje?: Konwoj[];
   dzis?: string; // RRRR-MM-DD do oznaczenia „po terminie”
+  poprzednie?: DaneKontroli[];
+  rofWiersze?: import('./types').RofRow[];
+  karty?: import('./types').NotionObiekt[];
 }
 
 export interface StanRof {
@@ -687,8 +699,6 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   if (insp.length > 1) alerty.push({ id: `ERPS_WIELU_INSPEKTOROW:${dane.okres}`, kod: 'ERPS_WIELU_INSPEKTOROW', poziom: 'krytyczny', opis: `Raport ERPS zawiera wpisy kilku inspektorów: ${insp.join(', ')}. Sprawdź, czy to właściwy plik.` });
 
   const czas = czasPracy(dane.wiersze);
-  const normyCel = opcje.celSuma ?? normy.reduce((s, n) => s + n.cel, 0); // pozaNorma ma cel 0, chyba że ustawiono inaczej
-  const normyWykonane = Math.min(normyCel, normy.reduce((s, n) => s + Math.min(n.cel, n.wykonano), 0));
   const pozycjeRazem = obiekty.reduce((s, o) => s + o.pozycje.filter((p) => p.stan !== 'nie_dotyczy').length, 0);
   const pozycjeBrak = obiekty.reduce((s, o) => s + o.brakuje, 0);
   const dzis = opcje.dzis ?? dzisiajLokalnie();
@@ -697,8 +707,25 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   const konwoje = stanKonwojow(opcje.konwoje ?? [], dane.okres);
   const pokrycie = pokrycieObiektow(wierszeNorm, cfg, dane.okres, przyp);
   const minGodzin = stanMinGodzin(wierszeNorm, cfg, dane.okres, przyp);
-  const warunekWeekendu = stanWeekendu(normy, normyWykonane, normyCel, dane.planWeekend);
-  return { okres: dane.okres, normy, obiekty, alerty, czas, nieprzypisane, podsumowanie: { normyWykonane, normyCel, pozycjeBrak, pozycjeRazem }, rof, konwoje, pokrycie, minGodzin, warunekWeekendu, wyplaty };
+  const ctxGen = { cfg, okres: dane.okres, dane, poprzednie: opcje.poprzednie ?? (poprzedni ? [poprzedni] : []), rof: opcje.rofWiersze, karty: opcje.karty };
+  const notatkiSpotkan = notatkiMiesiaca(ctxGen);
+  const pisma = pismaMiesiaca(ctxGen);
+  const wyslane = pisma.filter((p) => p.wyslane).length;
+  const normaPism = normy.find((n) => n.norma.id === 'pisma');
+  if (normaPism) {
+    normaPism.wykonano = wyslane;
+    normaPism.brakuje = Math.max(0, normaPism.cel - wyslane);
+    normaPism.pozycje = pisma.filter((p) => p.wyslane).map((p) => ({ id: `PISMO:${p.idRof}`, norma: 'pisma' as const, data: p.wyslane!, obiekt: p.nazwa, idRof: p.idRof, zrodlo: 'reczne' as const, status: 'zaliczone' as const }));
+  }
+  // Trzy pisma to jedna pozycja w sumie miesiąca (10 → 11), a licznik normy zostaje 0/3.
+  const wkladCel = (n: StanNormy) => (n.norma.id === 'pisma' ? (n.cel > 0 ? 1 : 0) : n.cel);
+  const wkladWyk = (n: StanNormy) => (n.norma.id === 'pisma' ? (n.cel > 0 && n.wykonano >= 3 ? 1 : 0) : Math.min(n.cel, n.wykonano));
+  const normyCel2 = opcje.celSuma ?? normy.reduce((s, n) => s + wkladCel(n), 0);
+  const normyWykonane2 = Math.min(normyCel2, normy.reduce((s, n) => s + wkladWyk(n), 0));
+  const warunekWeekendu = stanWeekendu(normy, normyWykonane2, normyCel2, dane.planWeekend);
+  const termin = terminKopii(dane.okres);
+  const kopiaSzefa = { termin, data: dane.pisma?.kopiaSzefa, poTerminie: !dane.pisma?.kopiaSzefa && dzis > termin };
+  return { okres: dane.okres, normy, obiekty, alerty, czas, nieprzypisane, podsumowanie: { normyWykonane: normyWykonane2, normyCel: normyCel2, pozycjeBrak, pozycjeRazem }, rof, konwoje, pokrycie, minGodzin, warunekWeekendu, wyplaty, notatkiSpotkan, pisma, kopiaSzefa };
 }
 
 /** Data lokalna telefonu, bez UTC. */
@@ -1225,6 +1252,11 @@ export function tekstLicznika(w: WynikKontroli): string {
   l.push(`Obiekty: brakuje ${w.podsumowanie.pozycjeBrak} z ${w.podsumowanie.pozycjeRazem} pozycji miesięcznych.`);
   for (const r of w.rof) l.push(`- ${r.nazwa}: ${r.zrobione ? 'zrobione' : r.poTerminie ? 'po terminie' : `termin ${fmtData(r.termin)}`}${r.razem ? ` · ${r.zrobioneIle}/${r.razem}` : ''}`);
   l.push(`Konwoje nieodrobione: ${w.konwoje.saldo}`);
+  l.push(`Pisma o zabezpieczenia: ${w.pisma.filter((p) => p.wyslane).length}/3`);
+  l.push(`Kopia do szefa: ${w.kopiaSzefa.data ? `wysłana ${fmtData(w.kopiaSzefa.data)}` : w.kopiaSzefa.poTerminie ? 'po terminie' : `termin ${fmtData(w.kopiaSzefa.termin)}`}`);
+  for (const p of w.pisma) l.push(`- ${p.nazwa}: ${p.wyslane ? `wysłane ${fmtData(p.wyslane)}` : 'niewysłane'}`);
+  l.push('', 'Notatki ze spotkań:');
+  for (const n of w.notatkiSpotkan) l.push(`- ${n.nazwa} (${n.zrodlo === 'erps' ? 'z ERPS' : n.zrodlo === 'edycja' ? 'edycja' : 'propozycja'}): ${n.tekst}`);
   const brakP = w.pokrycie.filter((p) => p.brakuje > 0);
   l.push(`Pokrycie obiektów: ${w.pokrycie.filter((p) => p.brakuje === 0).length}/${w.pokrycie.length} obiektów z pełną liczbą wizyt${brakP.length ? `; najbardziej zaległe: ${brakP.slice(0, 3).map((p) => `${p.nazwa} ${p.jest}/${p.cel}`).join(', ')}` : ''}.`);
   for (const g of w.minGodzin) l.push(`- ${g.nazwa}: ${g.jest}/${g.min} h${g.brakuje ? ` (brakuje ${g.brakuje} h)` : ' ✓'}`);
