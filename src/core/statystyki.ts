@@ -7,6 +7,7 @@ import type { ErpsWiersz } from './erps';
 import type { Config, KategoriaObiektu } from './types';
 import { czyBiuro, dataRozliczenia, przypiszObiekt, type DaneKontroli, type WynikKontroli } from './kontrole';
 import { klucz } from './text';
+import { czyStalyAktywny } from './obiekty';
 import { naMinuty } from './erps';
 
 export { czyBiuro };
@@ -76,7 +77,7 @@ function wDobie(w: ErpsWiersz): { data: string; p: [number, number] } {
   return data === w.data ? { data, p } : { data, p: [p[0] + 1440, p[1] + 1440] };
 }
 
-export function statystykaMiesiaca(dane: DaneKontroli, cfg: Config, opcje: { doDnia?: number; wynik?: WynikKontroli; nastepny?: DaneKontroli } = {}): StatMiesiaca {
+export function statystykaMiesiaca(dane: DaneKontroli, cfg: Config, opcje: { doDnia?: number; wynik?: WynikKontroli; nastepny?: DaneKontroli; dzis?: string; rof?: import('./types').RofRow[]; rofPoprzedni?: import('./types').RofRow[] } = {}): StatMiesiaca {
   const { doDnia, wynik, nastepny } = opcje;
   // wpisy 1. dnia kolejnego miesiąca przed 7:00 należą do tego miesiąca (doba 7:00–7:00)
   const wiersze = [...dane.wiersze, ...(nastepny?.wiersze ?? [])]
@@ -128,7 +129,7 @@ export function statystykaMiesiaca(dane: DaneKontroli, cfg: Config, opcje: { doD
     lista.push(o);
   }
   // moje obiekty z arkuszem miesięcznym bez wizyty – też w zestawieniu (z zerami)
-  const arkuszowe = cfg.obiekty.filter((o) => o.kontroleMiesieczne && o.status !== 'nieaktywny');
+  const arkuszowe = cfg.obiekty.filter((o) => o.kontroleMiesieczne && czyStalyAktywny(o, { dzis: opcje.dzis, rof: opcje.rof, rofPoprzedni: opcje.rofPoprzedni }));
   for (const m of arkuszowe) {
     const k = `moj:${m.idRof}`;
     if (!obiekty.has(k)) lista.push({ klucz: k, idRof: m.idRof, nazwa: m.nazwaNotion ?? m.nazwaKrotka ?? m.nazwaRof ?? String(m.idRof), kat: 'moj', wizyty: 0, czynnosci: 0, minuty: 0, dni: 0 });

@@ -414,6 +414,8 @@ export interface MiesiacKontroli {
   cele: CeleMiesiaca;
   celeObiektow: CeleObiektow;
   konwoje: Konwoj[];
+  rofWiersze?: RofRow[];
+  rofPoprzedni?: RofRow[];
 }
 
 export async function wczytajNieobecnosci(): Promise<Nieobecnosc[]> {
@@ -462,10 +464,11 @@ export async function przeliczKontroleMiesiaca(okres: string, opcje: { generator
     if (p) poprzednie.push({ ...pusteDane(ok), ...p });
   }
   const rofImp = await db.wczytaj<ImportRof>(`rof:${okres}`);
+  const rofPop = await db.wczytaj<ImportRof>(`rof:${okresPoprzedni(okres)}`);
   const karty = await wczytajNotionObiekty();
   const wynik: MiesiacKontroli = {
-    okres, dane, config, poprzedni, nieobecnosci, obecnosc: ob, cele, celeObiektow: celeOb, konwoje,
-    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, { ...(cele.korekta ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}), odpuszczeniaNaObiekt: celeOb.naObiekt, konwoje, dzis, poprzednie, rofWiersze: rofImp?.rows, karty, generator: zGen }),
+    okres, dane, config, poprzedni, nieobecnosci, obecnosc: ob, cele, celeObiektow: celeOb, konwoje, rofWiersze: rofImp?.rows, rofPoprzedni: rofPop?.rows,
+    wynik: przeliczKontrole(dane, config, poprzedni, nastepny ? { ...pusteDane(okresNastepny(okres)), ...nastepny } : undefined, { ...(cele.korekta ? { cele: mapaCelow(cele), celSuma: cele.celSuma } : {}), odpuszczeniaNaObiekt: celeOb.naObiekt, konwoje, dzis, poprzednie, rofWiersze: rofImp?.rows, rofPoprzedni: rofPop?.rows, karty, generator: zGen }),
   };
   cacheKontroli.set(klucz, { gen: db.generacjaDanych(), wynik });
   return wynik;

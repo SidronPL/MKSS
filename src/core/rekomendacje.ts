@@ -6,6 +6,7 @@ import type { StatMiesiaca } from './statystyki';
 import { czyOtwarta, czyPoTerminie, type Sprawa } from './sprawy';
 import { czyOtwartaLog, poTerminie, RODZAJ_LOG, type Magazyn } from './magazyn';
 import { opisLog, podobne } from './powiazania';
+import { statusEfektywny } from './obiekty';
 
 export type Priorytet = 1 | 2 | 3 | 4 | 5 | 6;
 export const OPIS_PRIORYTETU: Record<Priorytet, string> = {
@@ -50,7 +51,12 @@ const dniMiedzy = (a: string, b: string) => Math.round((Date.parse(b) - Date.par
 
 export function rekomendacje({ wynik, stat, cfg, sprawy, magazyn, dzis, odpuszczone = [] }: WejscieRekomendacji): Rekomendacja[] {
   const okres = wynik.okres;
-  return wynik.obiekty.map((o) => {
+  return wynik.obiekty.filter((o) => {
+    const cfgOb = cfg.obiekty.find((x) => x.idRof === o.idRof);
+    if (!cfgOb) return true;
+    const st = statusEfektywny(cfgOb, dzis);
+    return st !== 'sporadyczny' && st !== 'niedziele' && st !== 'nieaktywny' && st !== 'nie_moj';
+  }).map((o) => {
     const so = stat.obiekty.find((x) => x.kat === 'moj' && x.idRof === o.idRof);
     const wizytyMies = so?.wizyty ?? 0;
     const odwiedzonyWMies = wizytyMies > 0 || (o.ostatniaWizyta ?? '').startsWith(okres);

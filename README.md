@@ -62,7 +62,8 @@ PROBKI=/sciezka/probki KONFIG=/sciezka/konfiguracja_start.json npm test   # + te
 - **Raport miesiąca:** wizyty, normy z datami, weekend, pokrycie, min. godzin, ROF, pisma oraz wpływ urlopu i L4 na normy, szkolenia, badania i 4 wizyty. Druk / PDF z przeglądarki.
 - **Urlopy od stycznia 2027:** 36 dni rocznie, domyślnie 10 rehabilitacyjnych i 26 wypoczynkowych, limit w konfiguracji. L4 w ujęciu całorocznym.
 - **Runda:** własna popołudniówka i nocka tylko na własnych obiektach; runda drugiego kierownika tylko na jego obiektach. Obcy punkt nie psuje rundy tylko przy „Inne czynności służbowe” albo „dowóz pracownika”. Runda mieszana bez takiego wyjaśnienia idzie do weryfikacji.
-- **Kalendarz terminów** na ekranie Kontrole: ROF, kopia pism, konwoje. Obiekty sporadyczne i niedzielne nie wchodzą do pokrycia ani checklisty.
+- **Kalendarz terminów** na ekranie Kontrole: ROF, kopia pism, konwoje. Obiekty sporadyczne, niedzielne i tymczasowe nie wchodzą do planu tras, planu tygodnia, pokrycia, rekomendacji ani checklisty. Wizyty na nich zostają w historii i czasie pracy.
+- **Obiekt tymczasowy:** status sporadyczny z opcjonalną datą „do kiedy”. Do tej daty jak sporadyczny; po dacie jak nieaktywny. Przycisk „Tymczasowy” jest przy wierszu planu dnia i planu tras, obok pominięcia w miesiącu. Bez ręcznego statusu obiekt jest stały dopiero przy grafiku w dwóch kolejnych miesiącach albo gdy jeden pracownik główny ma co najmniej 15 dni i grafik obejmuje co najmniej 3 tygodnie. Ręczny status zawsze wygrywa.
 - **Wpis ERPS bez typu** trafia do weryfikacji: zwykła wizyta, biuro, czas prywatny albo norma. Aliasy lokalizacji są w danych użytkownika. Import ERPS przyjmuje też `.xls`.
 
 ## Sprawy przypięte do obiektów

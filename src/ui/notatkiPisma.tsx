@@ -4,6 +4,12 @@ import * as stan from '../store/stan';
 import { MIN_ZNAKOW } from '../core/generator';
 import { WyborObiektu } from './miesiacPlus';
 import type { Ctx } from './App';
+import { czyStalyAktywny } from '../core/obiekty';
+
+const dzisiaj = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const dm = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}`;
 
@@ -94,7 +100,7 @@ export function PismaNorma({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; 
                 if (!id) return;
                 const ids = m.wynik.pisma.map((x) => (x.idRof === p.idRof ? id : x.idRof));
                 zapisz({ idRof: ids, wyslane: m.dane.pisma?.wyslane, kopiaSzefa: m.dane.pisma?.kopiaSzefa, wersje: m.dane.pisma?.wersje, teksty: m.dane.pisma?.teksty });
-              }} obiekty={m.config.obiekty.filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj').map((o) => ({ id: String(o.idRof), nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) }))} />
+              }} obiekty={m.config.obiekty.filter((o) => czyStalyAktywny(o, { dzis: dzisiaj(), rof: m.rofWiersze, rofPoprzedni: m.rofPoprzedni })).map((o) => ({ id: String(o.idRof), nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) }))} />
             </label>
           </div>
           <div class="rzad">

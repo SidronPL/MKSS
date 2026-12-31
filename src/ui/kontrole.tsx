@@ -18,6 +18,7 @@ import { GdzieJechac, Nieobecnosci } from './gdzie';
 import { PanelObiektu } from './panelObiektu';
 import { mozliweDuble } from '../core/powiazania';
 import { TYP_NIEOBECNOSCI, nieobecnoscDnia } from '../core/nieobecnosci';
+import { PrzyciskTymczasowy } from './tymczasowy';
 import { RODZAJ_LOG, STATUS_LOG, STATUS_MUNDUR, czyOtwartaLog, czyOtwartyMundur, pozycjeObiektu, pustyMagazyn, type Magazyn as MagazynDane } from '../core/magazyn';
 import { NAZWA_KALENDARZA, NAZWA_SKROTU, daneSkrotu, nazwaPlikuIcs, plikIcs, urlSkrotu, wydarzeniaPlanu } from '../core/kalendarz';
 import { NotatkiSpotkan, PismaNorma } from './notatkiPisma';
@@ -133,7 +134,7 @@ export function Kontrole(ctx: Ctx) {
       {widok === 'obiekty' && <Obiekty ctx={ctx} m={m} odswiez={odswiez} sp={sp} />}
       {widok === 'sprawy' && <Sprawy ctx={ctx} cfg={m.config} sp={sp} />}
       {widok === 'wyjasnij' && <Wyjasnij ctx={ctx} m={m} odswiez={odswiez} />}
-      {widok === 'plan' && <Plan ctx={ctx} m={m} sp={sp} mag={mag} />}
+      {widok === 'plan' && <Plan ctx={ctx} m={m} sp={sp} mag={mag} odswiez={odswiez} />}
       {widok === 'czas' && <><CzasDniaWidok m={m} odswiez={odswiez} /><AliasLokalizacji cfg={m.config} zapisz={(c) => stan.zapiszConfig(c).then(odswiez)} /><Czas m={m} /></>}
       {widok === 'raport' && <RaportMiesiaca m={m} />}
       {widok === 'statystyki' && <Statystyki okres={okres} okresy={okresy} wersja={wersja} obiektStart={ctx.obiektWidoku} />}
@@ -637,7 +638,7 @@ export function Wyjasnij({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; od
 
 // ======================= PLAN =======================
 
-function Plan({ ctx, m, sp, mag }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx; mag: MagazynDane }) {
+function Plan({ ctx, m, sp, mag, odswiez }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx; mag: MagazynDane; odswiez: () => void }) {
   const [start, setStart] = useState(poczatekTygodnia(dzisiaj()));
   const [instrukcja, setInstrukcja] = useState(false);
   const wolne = new Map<string, string>();
@@ -665,6 +666,7 @@ function Plan({ ctx, m, sp, mag }: { ctx: Ctx; m: MiesiacKontroli; sp: SprawyCtx
           <h3>{d.dzien} {dm(d.data)}{d.wolne ? ` – 🏖 ${d.wolne}` : ''}</h3>
           <ul>
             {d.trasy.map((t) => <li>{etykietaTrasy(t) && <b>{etykietaTrasy(t)}</b>}{t.obiekty.map((o) => `${o.nazwa} (${o.brakuje.join(', ')})`).join('; ')}
+              {t.obiekty.map((o) => o.idRof !== undefined && m.config.obiekty.find((x) => x.idRof === o.idRof) ? <div class="rzad"><span class="drobny">{o.nazwa}</span><PrzyciskTymczasowy cfg={m.config.obiekty.find((x) => x.idRof === o.idRof)!} odswiez={odswiez} komunikat={ctx.setKomunikat} /></div> : null)}
               {t.obiekty.flatMap((o) => (o.idRof !== undefined ? sprawyObiektu(sp.lista, o.idRof) : []).map((x) => <div class="drobny">📌 {o.nazwa}: {RODZAJ[x.rodzaj].nazwa.toLowerCase()} – {x.opis}</div>))}
               {t.obiekty.flatMap((o) => (o.idRof !== undefined ? pozycjeObiektu(sp.mag, o.idRof).logistyka.filter((x) => x.rodzaj !== 'zamowic') : []).map((x) => <div class="drobny">{RODZAJ_LOG[x.rodzaj].ikona} {o.nazwa}: {RODZAJ_LOG[x.rodzaj].nazwa.toLowerCase()} – {x.przedmioty.join(', ') || x.tytul}</div>))}
             </li>)}

@@ -2,6 +2,7 @@
 import type { ErpsAnkieta } from './erps';
 import type { Config, NotionObiekt, ObiektConfig, RofRow } from './types';
 import { przypiszObiekt, type DaneKontroli } from './kontrole';
+import { czyStalyAktywny } from './obiekty';
 import { klucz } from './text';
 
 export const PROG_PODOBIENSTWA = 0.22;
@@ -250,6 +251,8 @@ export interface KontekstGeneratora {
   dane: DaneKontroli;
   poprzednie: DaneKontroli[];
   rof?: RofRow[];
+  rofPoprzedni?: RofRow[];
+  dzis?: string;
   karty?: NotionObiekt[];
 }
 
@@ -337,17 +340,8 @@ function liczbaOpisow(ctx: KontekstGeneratora, idRof: number): number {
 }
 
 /** Stały obiekt: własny, ze stałym pracownikiem i regularnym grafikiem. Ręczny status ma pierwszeństwo. */
-export function obiektStaly(o: ObiektConfig, rof?: RofRow[]): boolean {
-  if (o.status === 'nie_moj' || o.status === 'nieaktywny' || o.status === 'sporadyczny' || o.status === 'niedziele') return false;
-  if (o.status === 'staly') return true;
-  if (!rof?.length) return o.kontroleMiesieczne === true;
-  const ids = new Set([o.idRof, ...(o.idRofPolaczone ?? [])]);
-  const rows = rof.filter((r) => ids.has(r.idRof));
-  if (!rows.length) return false;
-  const maGlownego = rows.some((r) => r.obGl === 'G');
-  const dni = new Set(rows.map((r) => r.dataHarm).filter(Boolean));
-  const tylkoNiedziele = [...dni].every((d) => new Date(`${d}T12:00:00Z`).getUTCDay() === 0);
-  return maGlownego && dni.size >= 8 && !tylkoNiedziele;
+export function obiektStaly(o: ObiektConfig, rof?: RofRow[], rofPoprzedni?: RofRow[], dzis?: string): boolean {
+  return czyStalyAktywny(o, { rof, rofPoprzedni, dzis });
 }
 
 function zdaniaProblemow(problemy: ProblemObiektu[]): string[] {
@@ -435,7 +429,7 @@ function ostrzezeniePodobienstwa(tekst: string, inne: { nazwa: string; tekst: st
 }
 
 export function notatkiMiesiaca(ctx: KontekstGeneratora): NotatkaWidok[] {
-  const obiekty = ctx.cfg.obiekty.filter((o) => obiektStaly(o, ctx.rof));
+  const obiekty = ctx.cfg.obiekty.filter((o) => obiektStaly(o, ctx.rof, ctx.rofPoprzedni, ctx.dzis));
   const wynik: NotatkaWidok[] = [];
   const zajete = pusteZajete();
   const stare = ctx.poprzednie.slice(0, 3).flatMap((d) => Object.values(d.notatkiGen ?? {}).map((x) => x.tekst ?? '').concat(Object.values(d.notatki).map((n) => n.notatkaSpotkania ?? '')));
@@ -495,9 +489,9 @@ export interface PismoWidok {
 }
 
 function wybierzObiekty(ctx: KontekstGeneratora): number[] {
-  if (ctx.dane.pisma?.idRof?.length === 3) return ctx.dane.pisma.idRof;
+  if (ctx.dane.pisma?.idRof?.length === 3 && ctx.dane.pisma.idRof.every((id) => ctx.cfg.obiekty.some((o) => o.idRof === id && obiektStaly(o, ctx.rof, ctx.rofPoprzedni, ctx.dzis)))) return ctx.dane.pisma.idRof;
   const ostatnie = new Set(ctx.poprzednie.slice(0, 3).flatMap((d) => d.pisma?.idRof ?? []));
-  const kand = ctx.cfg.obiekty.filter((o) => obiektStaly(o, ctx.rof)).map((o) => {
+  const kand = ctx.cfg.obiekty.filter((o) => obiektStaly(o, ctx.rof, ctx.rofPoprzedni, ctx.dzis)).map((o) => {
     const prob = problemyObiektu(ctx, o.idRof);
     return { id: o.idRof, pkt: liczbaOpisow(ctx, o.idRof) * 10 + prob.length + (ostatnie.has(o.idRof) ? -100 : 0), nazwa: o.nazwaNotion ?? String(o.idRof) };
   }).sort((a, b) => b.pkt - a.pkt || a.nazwa.localeCompare(b.nazwa, 'pl'));
