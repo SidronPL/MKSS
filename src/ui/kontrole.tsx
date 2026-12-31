@@ -224,28 +224,10 @@ function Normy({ ctx, m, odswiez, otworzNieobecnosci }: { ctx: Ctx; m: MiesiacKo
 }
 
 function DodatkiNorm({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswiez: () => void }) {
-  const [rofForm, setRofForm] = useState<'do15' | 'koniec' | ''>('');
-  const [rofData, setRofData] = useState(dzisiaj().startsWith(m.okres) ? dzisiaj() : `${m.okres}-01`);
-  const [rofUwagi, setRofUwagi] = useState('');
   const [konForm, setKonForm] = useState(false);
   const [kData, setKData] = useState(dzisiaj());
   const [kCzas, setKCzas] = useState('60');
   const [kUwagi, setKUwagi] = useState('');
-  const zapiszRof = async (id: 'do15' | 'koniec') => {
-    if (!rofData) return ctx.setKomunikat('Podaj datę potwierdzenia.');
-    const pole = id === 'do15' ? 'do15' : 'koniec';
-    await stan.zapiszKontrole({ ...m.dane, rof: { ...m.dane.rof, [pole]: { data: rofData, uwagi: rofUwagi.trim() || undefined, utworzono: new Date().toISOString() } } });
-    setRofForm('');
-    setRofUwagi('');
-    ctx.setKomunikat('Zapisano potwierdzenie ROF.');
-    odswiez();
-  };
-  const cofnijRof = async (id: 'do15' | 'koniec') => {
-    const rof = { ...m.dane.rof };
-    delete rof[id === 'do15' ? 'do15' : 'koniec'];
-    await stan.zapiszKontrole({ ...m.dane, rof });
-    odswiez();
-  };
   const dodajKonwoj = async () => {
     const czas = Number(kCzas);
     if (!kData || !Number.isFinite(czas) || czas <= 0) return ctx.setKomunikat('Podaj datę i czas trwania w minutach.');
@@ -269,30 +251,15 @@ function DodatkiNorm({ ctx, m, odswiez }: { ctx: Ctx; m: MiesiacKontroli; odswie
     <>
       <h3 class="sekcja">ROF – poza licznikiem kontroli</h3>
       {m.wynik.rof.map((r) => (
-        <div class={`karta ${r.poTerminie ? 'ostrzezenie' : ''}`}>
+        <div class={`karta klik ${r.poTerminie ? 'ostrzezenie' : ''}`} onClick={() => ctx.setZakladka('wyplaty')}>
           <div class="norma">
             <div>
               <h3>{r.nazwa}</h3>
-              <p class="drobny">Termin: {dm(r.termin)}{r.poTerminie ? ' · ' : ''}{r.poTerminie ? <span class="czerwony">po terminie</span> : ''}{r.zrobione && r.data ? ` · potwierdzono ${dm(r.data)}` : ''}</p>
-              {r.uwagi && <p class="drobny">{r.uwagi}</p>}
+              <p class="drobny">Termin: {dm(r.termin)}{r.razem ? ` · ${r.zrobioneIle}/${r.razem}` : ''}{r.poTerminie ? ' · ' : ''}{r.poTerminie ? <span class="czerwony">po terminie</span> : ''}{r.zrobione && r.data ? ` · ${dm(r.data)}` : ''}</p>
+              <p class="drobny">Ten sam stan co w zakładce Wypłaty. Stuknij, żeby otworzyć.</p>
             </div>
-            <b class={r.zrobione ? 'ok' : r.poTerminie ? 'czerwony' : 'zolty'}>{r.zrobione ? '✓' : r.poTerminie ? 'po terminie' : 'brak'}</b>
+            <b class={r.zrobione ? 'ok' : r.poTerminie ? 'czerwony' : 'zolty'}>{r.zrobione ? '✓' : r.poTerminie ? 'po terminie' : r.razem ? `${r.zrobioneIle}/${r.razem}` : 'brak'}</b>
           </div>
-          {rofForm === r.id ? (
-            <div class="formularz">
-              <label>Data potwierdzenia<input type="date" value={rofData} onInput={(e) => setRofData((e.target as HTMLInputElement).value)} /></label>
-              <label>Uwagi<input value={rofUwagi} onInput={(e) => setRofUwagi((e.target as HTMLInputElement).value)} /></label>
-              <div class="rzad">
-                <button class="glowny" onClick={() => zapiszRof(r.id)}>Zapisz</button>
-                <button onClick={() => setRofForm('')}>Anuluj</button>
-              </div>
-            </div>
-          ) : (
-            <div class="rzad">
-              {!r.zrobione && <button class="glowny" onClick={() => { setRofForm(r.id); setRofData(dzisiaj().startsWith(m.okres) ? dzisiaj() : `${m.okres}-15`); }}>Potwierdź</button>}
-              {r.zrobione && <button onClick={() => cofnijRof(r.id)}>Cofnij potwierdzenie</button>}
-            </div>
-          )}
         </div>
       ))}
 

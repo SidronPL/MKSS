@@ -123,6 +123,19 @@ export interface DaneKontroli {
   rof?: { do15?: PotwierdzenieRof; koniec?: PotwierdzenieRof };
   /** Opcjonalny wybór, którą z czterech norm użytkownik planuje na weekend. Wpływa tylko na plan. */
   planWeekend?: NormaId;
+  /** Oznaczenia wprowadzenia wypłat w ROF per obiekt. Pola opcjonalne; bez kwot. */
+  wyplaty?: WyplatyMiesiaca;
+}
+
+export type TuraWyplat = 'do15' | 'koniec';
+
+export interface OznaczenieWyplaty {
+  data: string; // RRRR-MM-DD, czas lokalny telefonu
+}
+
+export interface WyplatyMiesiaca {
+  do15?: Record<string, OznaczenieWyplaty>;
+  koniec?: Record<string, OznaczenieWyplaty>;
 }
 
 export interface PotwierdzenieRof {
@@ -295,6 +308,7 @@ export interface WynikKontroli {
   pokrycie: PokrycieObiektu[];
   minGodzin: StanMinGodzin[];
   warunekWeekendu: WarunekWeekendu;
+  wyplaty: StanWyplat;
 }
 
 export interface WarunekWeekendu {
@@ -443,6 +457,22 @@ export interface StanRof {
   poTerminie: boolean;
   data?: string;
   uwagi?: string;
+  zrobioneIle: number;
+  razem: number;
+  calaTura: boolean; // wcześniejsze potwierdzenie całej tury
+}
+
+export interface ObiektWyplat {
+  idRof: number;
+  nazwa: string;
+  do15?: string;
+  koniec?: string;
+  brakuje: number;
+}
+
+export interface StanWyplat {
+  tury: StanRof[];
+  obiekty: ObiektWyplat[];
 }
 
 export interface StanKonwojow {
@@ -659,13 +689,95 @@ export function przelicz(dane: DaneKontroli, cfg: Config, poprzedni?: DaneKontro
   const normyWykonane = Math.min(normyCel, normy.reduce((s, n) => s + Math.min(n.cel, n.wykonano), 0));
   const pozycjeRazem = obiekty.reduce((s, o) => s + o.pozycje.filter((p) => p.stan !== 'nie_dotyczy').length, 0);
   const pozycjeBrak = obiekty.reduce((s, o) => s + o.brakuje, 0);
-  const dzis = opcje.dzis ?? new Date().toISOString().slice(0, 10);
-  const rof = stanRof(dane, dzis);
+  const dzis = opcje.dzis ?? dzisiajLokalnie();
+  const wyplaty = stanWyplat(dane, cfg, dzis);
+  const rof = wyplaty.tury;
   const konwoje = stanKonwojow(opcje.konwoje ?? [], dane.okres);
   const pokrycie = pokrycieObiektow(wierszeNorm, cfg, dane.okres, przyp);
   const minGodzin = stanMinGodzin(wierszeNorm, cfg, dane.okres, przyp);
   const warunekWeekendu = stanWeekendu(normy, normyWykonane, normyCel, dane.planWeekend);
-  return { okres: dane.okres, normy, obiekty, alerty, czas, nieprzypisane, podsumowanie: { normyWykonane, normyCel, pozycjeBrak, pozycjeRazem }, rof, konwoje, pokrycie, minGodzin, warunekWeekendu };
+  return { okres: dane.okres, normy, obiekty, alerty, czas, nieprzypisane, podsumowanie: { normyWykonane, normyCel, pozycjeBrak, pozycjeRazem }, rof, konwoje, pokrycie, minGodzin, warunekWeekendu, wyplaty };
+}
+
+/** Data lokalna telefonu, bez UTC. */
+export function dzisiajLokalnie(d = new Date()): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+export function obiektyWyplat(cfg: Config): { idRof: number; nazwa: string }[] {
+  return cfg.obiekty
+    .filter((o) => o.status !== 'nieaktywny' && o.status !== 'nie_moj')
+    .map((o) => ({ idRof: o.idRof, nazwa: o.nazwaNotion ?? o.nazwaKrotka ?? o.nazwaRof ?? String(o.idRof) }));
+}
+
+function stanWyplat(dane: DaneKontroli, cfg: Config, dzis: string): StanWyplat {
+  const lista = obiektyWyplat(cfg);
+  const termin15 = `${dane.okres}-15`;
+  const terminKon = ostatniDzienMiesiaca(dane.okres);
+  const tura = (id: TuraWyplat, nazwa: string, termin: string): StanRof => {
+    const legacy = dane.rof?.[id];
+    const ozn = dane.wyplaty?.[id] ?? {};
+    const zrobioneIle = legacy ? lista.length : lista.filter((o) => ozn[String(o.idRof)]?.data).length;
+    const razem = lista.length;
+    const wszystkie = razem > 0 && zrobioneIle === razem;
+    const zrobione = !!legacy || wszystkie;
+    const daty = lista.map((o) => ozn[String(o.idRof)]?.data).filter(Boolean).sort();
+    return {
+      id, nazwa, termin, zrobione, poTerminie: !zrobione && dzis > termin,
+      data: legacy?.data ?? (wszystkie ? daty.at(-1) : undefined),
+      uwagi: legacy?.uwagi,
+      zrobioneIle: legacy && razem === 0 ? 0 : zrobioneIle,
+      razem,
+      calaTura: !!legacy,
+    };
+  };
+  const tury = [
+    tura('do15', 'ROF do 15. dnia', termin15),
+    tura('koniec', 'ROF do końca miesiąca', terminKon),
+  ];
+  const obiekty = lista.map((o) => {
+    const do15 = dane.rof?.do15 ? (dane.wyplaty?.do15?.[String(o.idRof)]?.data ?? dane.rof.do15.data) : dane.wyplaty?.do15?.[String(o.idRof)]?.data;
+    const koniec = dane.rof?.koniec ? (dane.wyplaty?.koniec?.[String(o.idRof)]?.data ?? dane.rof.koniec.data) : dane.wyplaty?.koniec?.[String(o.idRof)]?.data;
+    return { idRof: o.idRof, nazwa: o.nazwa, do15, koniec, brakuje: Number(!do15) + Number(!koniec) };
+  }).sort((a, b) => b.brakuje - a.brakuje || a.nazwa.localeCompare(b.nazwa, 'pl'));
+  return { tury, obiekty };
+}
+
+/** Oznacza obiekt albo całą turę. Nie zapisuje kwot. */
+export function oznaczWyplate(dane: DaneKontroli, tura: TuraWyplat, idRof: number | 'wszystkie', data: string, cfg: Config): DaneKontroli {
+  const wyplaty: WyplatyMiesiaca = { do15: { ...(dane.wyplaty?.do15 ?? {}) }, koniec: { ...(dane.wyplaty?.koniec ?? {}) } };
+  const mapa = { ...(wyplaty[tura] ?? {}) };
+  const ids = idRof === 'wszystkie' ? obiektyWyplat(cfg).map((o) => o.idRof) : [idRof];
+  for (const id of ids) mapa[String(id)] = { data };
+  wyplaty[tura] = mapa;
+  const rof = { ...(dane.rof ?? {}) };
+  // Potwierdzenie całej tury zostaje ważne, dopóki użytkownik go nie cofnie; oznaczenia obiektów są osobno.
+  if (idRof === 'wszystkie' && !obiektWyplatPusto(cfg)) delete rof[tura];
+  return { ...dane, wyplaty, rof };
+}
+
+function obiektWyplatPusto(cfg: Config): boolean {
+  return obiektyWyplat(cfg).length === 0;
+}
+
+export function cofnijWyplate(dane: DaneKontroli, tura: TuraWyplat, idRof: number | 'wszystkie', cfg: Config): DaneKontroli {
+  const wyplaty: WyplatyMiesiaca = { do15: { ...(dane.wyplaty?.do15 ?? {}) }, koniec: { ...(dane.wyplaty?.koniec ?? {}) } };
+  const mapa = { ...(wyplaty[tura] ?? {}) };
+  const legacy = dane.rof?.[tura];
+  if (legacy && idRof !== 'wszystkie') {
+    // Cofnięcie jednego obiektu przy starej całej turze: rozpisz turę na obiekty i zdejmij ten jeden.
+    for (const o of obiektyWyplat(cfg)) if (!mapa[String(o.idRof)]) mapa[String(o.idRof)] = { data: legacy.data };
+  }
+  const ids = idRof === 'wszystkie' ? Object.keys(mapa) : [String(idRof)];
+  for (const id of ids) delete mapa[id];
+  wyplaty[tura] = mapa;
+  const rof = { ...(dane.rof ?? {}) };
+  if (idRof === 'wszystkie' || legacy) delete rof[tura];
+  return { ...dane, wyplaty, rof };
+}
+
+export function potwierdzCalaTure(dane: DaneKontroli, tura: TuraWyplat, data: string): DaneKontroli {
+  return { ...dane, rof: { ...(dane.rof ?? {}), [tura]: { data, utworzono: new Date().toISOString() } } };
 }
 
 function stanWeekendu(normy: StanNormy[], normyWykonane: number, normyCel: number, plan?: NormaId): WarunekWeekendu {
@@ -686,18 +798,6 @@ function ostatniDzienMiesiaca(okres: string): string {
   const [r, m] = okres.split('-').map(Number);
   const d = new Date(Date.UTC(r, m, 0));
   return d.toISOString().slice(0, 10);
-}
-
-function stanRof(dane: DaneKontroli, dzis: string): StanRof[] {
-  const termin15 = `${dane.okres}-15`;
-  const terminKon = ostatniDzienMiesiaca(dane.okres);
-  const poz = (id: 'do15' | 'koniec', nazwa: string, termin: string, p?: PotwierdzenieRof): StanRof => ({
-    id, nazwa, termin, zrobione: !!p, poTerminie: !p && dzis > termin, data: p?.data, uwagi: p?.uwagi,
-  });
-  return [
-    poz('do15', 'ROF do 15. dnia', termin15, dane.rof?.do15),
-    poz('koniec', 'ROF do końca miesiąca', terminKon, dane.rof?.koniec),
-  ];
 }
 
 function stanKonwojow(lista: Konwoj[], okres: string): StanKonwojow {
@@ -1077,7 +1177,7 @@ export function tekstZestawienia(w: WynikKontroli): string {
   l.push('', w.warunekWeekendu.tekst);
   if (!w.warunekWeekendu.kompletny && w.podsumowanie.normyWykonane >= w.podsumowanie.normyCel) l.push('Miesiąc nie jest jeszcze kompletny: brak kontroli w weekend lub święto.');
   l.push('', 'ROF (poza licznikiem kontroli):');
-  for (const r of w.rof) l.push(`- ${r.nazwa}: ${r.zrobione ? `zrobione ${r.data ? fmtData(r.data) : ''}`.trim() : r.poTerminie ? `brak – po terminie (do ${fmtData(r.termin)})` : `brak (termin ${fmtData(r.termin)})`}`);
+  for (const r of w.rof) l.push(`- ${r.nazwa}: ${r.zrobione ? `zrobione ${r.data ? fmtData(r.data) : ''}`.trim() : r.poTerminie ? `brak – po terminie (do ${fmtData(r.termin)})` : `brak (termin ${fmtData(r.termin)})`}${r.razem ? ` · ${r.zrobioneIle}/${r.razem}` : ''}`);
   l.push('', `Konwoje do odrobienia: saldo ${w.konwoje.saldo}`);
   for (const k of w.konwoje.wpisy) l.push(`- ${fmtData(k.data)} · ${k.czasMin} min${k.uwagi ? ` · ${k.uwagi}` : ''} · ${k.odrobiono ? `odrobiono ${fmtData(k.odrobiono)}` : 'nieodrobiony'}`);
   l.push('', 'Pokrycie obiektów (wizyty w miesiącu):');
@@ -1096,7 +1196,7 @@ export function tekstLicznika(w: WynikKontroli): string {
   const doDecyzji = w.normy.reduce((s, n) => s + n.pozycje.filter((p) => p.status === 'do_decyzji').length, 0);
   if (doDecyzji) l.push(`Do decyzji: ${doDecyzji} wpisów ERPS (niezaliczone do czasu wyjaśnienia).`);
   l.push(`Obiekty: brakuje ${w.podsumowanie.pozycjeBrak} z ${w.podsumowanie.pozycjeRazem} pozycji miesięcznych.`);
-  for (const r of w.rof) l.push(`- ${r.nazwa}: ${r.zrobione ? 'zrobione' : r.poTerminie ? 'po terminie' : `termin ${fmtData(r.termin)}`}`);
+  for (const r of w.rof) l.push(`- ${r.nazwa}: ${r.zrobione ? 'zrobione' : r.poTerminie ? 'po terminie' : `termin ${fmtData(r.termin)}`}${r.razem ? ` · ${r.zrobioneIle}/${r.razem}` : ''}`);
   l.push(`Konwoje nieodrobione: ${w.konwoje.saldo}`);
   const brakP = w.pokrycie.filter((p) => p.brakuje > 0);
   l.push(`Pokrycie obiektów: ${w.pokrycie.filter((p) => p.brakuje === 0).length}/${w.pokrycie.length} obiektów z pełną liczbą wizyt${brakP.length ? `; najbardziej zaległe: ${brakP.slice(0, 3).map((p) => `${p.nazwa} ${p.jest}/${p.cel}`).join(', ')}` : ''}.`);

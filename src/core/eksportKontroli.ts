@@ -45,7 +45,7 @@ export async function eksportujKontrole(w: WynikKontroli): Promise<ArrayBuffer> 
   l.addRow([w.warunekWeekendu.tekst]).font = { italic: true, color: { argb: w.warunekWeekendu.spelniony ? 'FF15803D' : 'FFB91C1C' } };
   l.addRow([]);
   l.addRow(['Pozycje poza licznikiem kontroli']).font = { bold: true };
-  for (const r of w.rof) l.addRow([r.nazwa, r.termin, r.zrobione ? 'zrobione' : r.poTerminie ? 'po terminie' : 'brak', r.data ?? '']);
+  for (const r of w.rof) l.addRow([r.nazwa, r.termin, r.zrobione ? 'zrobione' : r.poTerminie ? 'po terminie' : 'brak', r.data ?? '', r.razem ? `${r.zrobioneIle}/${r.razem}` : '']);
   l.addRow(['Konwoje nieodrobione', w.konwoje.saldo]);
   l.addRow(['Pokrycie obiektów (pełne)', `${w.pokrycie.filter((p) => p.brakuje === 0).length}/${w.pokrycie.length}`]);
   for (const g of w.minGodzin) l.addRow([`Min. godzin: ${g.nazwa}`, g.min, g.jest, g.brakuje]);
@@ -103,7 +103,8 @@ export async function eksportujKontrole(w: WynikKontroli): Promise<ArrayBuffer> 
   c.addRow(['Rozpiętość obejmuje dojazdy i przerwy, których ERPS nie rejestruje – to nie jest rozliczenie czasu pracy.']).font = { italic: true, color: { argb: 'FF6B7280' } };
 
   const rof = arkusz(wb, 'ROF', [{ header: 'Pozycja', width: 28 }, { header: 'Termin', width: 14 }, { header: 'Stan', width: 14 }, { header: 'Data', width: 14 }, { header: 'Uwagi', width: 40 }]);
-  for (const r of w.rof) rof.addRow([r.nazwa, dataPl(r.termin), r.zrobione ? 'zrobione' : r.poTerminie ? 'po terminie' : 'brak', r.data ? dataPl(r.data) : '', r.uwagi ?? '']);
+  for (const r of w.rof) rof.addRow([r.nazwa, dataPl(r.termin), r.zrobione ? 'zrobione' : r.poTerminie ? 'po terminie' : 'brak', r.data ? dataPl(r.data) : '', r.razem ? `${r.zrobioneIle}/${r.razem}` : (r.uwagi ?? '')]);
+  for (const o of w.wyplaty.obiekty) rof.addRow([o.nazwa, '', o.do15 && o.koniec ? 'obie tury' : o.do15 ? 'do 15.' : o.koniec ? 'do końca' : 'brak', o.do15 ? dataPl(o.do15) : '', o.koniec ? dataPl(o.koniec) : '']);
 
   const kw = arkusz(wb, 'Konwoje', [{ header: 'Data', width: 14 }, { header: 'Czas [min]', width: 12 }, { header: 'Uwagi', width: 40 }, { header: 'Odrobiono', width: 14 }, { header: 'Stan', width: 14 }]);
   for (const k of w.konwoje.wpisy) kw.addRow([dataPl(k.data), k.czasMin, k.uwagi, k.odrobiono ? dataPl(k.odrobiono) : '', k.odrobiono ? 'odrobiony' : 'nieodrobiony']);
